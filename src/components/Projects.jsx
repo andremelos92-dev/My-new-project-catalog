@@ -1,9 +1,8 @@
 import { useState } from 'react'
 import { contactFields, projectFields } from '../forms.js'
-import { alerts, initials, isOpen, matches, money, nameOf, projectTitle, shortDate, slug, urgency } from '../format.js'
+import { alerts, isOpen, matches, money, nameOf, projectTitle, shortDate, slug, urgency } from '../format.js'
 import { DEFAULT_DOCS, STATUSES, navigate, useStoreContext } from '../store.js'
-import { Icon } from './icons.jsx'
-import { ActivityLog, AlertList, DocList, Facts, NextAction, ProjectTable } from './sections.jsx'
+import { ActivityLog, AlertList, DocList, NextAction, ProjectTable } from './sections.jsx'
 import { QuotationTab, SelectionTab } from './Selections.jsx'
 import { CreateButton, Empty, PageHeader, Panel, RecordActions, SearchBox } from './ui.jsx'
 
@@ -89,14 +88,26 @@ export function ProjectDetail({ id }) {
   const contact = data.contacts.find((c) => c.id === project.contactId)
   const todo = alerts(project, data).filter((a) => a.level !== 'info')
 
+  const info = [
+    ['Name', projectTitle(project)],
+    ['Date', shortDate(project.received)],
+    ['Country', project.country],
+    ['Project Type', project.projectType],
+    ['Sector', project.sector],
+    ['Bidding Number', project.biddingNumber],
+    ['Consultant', project.consultant],
+    ['Quarter', project.quarter],
+    ['QuarterYear', project.quarterYear],
+    ['Client', project.client],
+    ['Submission Due', shortDate(project.due)],
+    ['Quote Value', project.value > 0 && money(project.value)],
+    ['Status', project.status],
+    ['Remarks', project.notes],
+  ]
+
   return (
     <>
-      <PageHeader
-        icon="folder"
-        title={projectTitle(project)}
-        subtitle={project.client}
-        crumbs={[['Projects', '#/projects'], [project.ref || project.name]]}
-      >
+      <PageHeader icon="list" title="Project" crumbs={[['Project Listing', '#/projects'], ['Project']]}>
         <select
           className={`form-control status-select status-${slug(project.status)}`}
           value={project.status}
@@ -119,98 +130,113 @@ export function ProjectDetail({ id }) {
         />
       </PageHeader>
 
-      {todo.length > 0 && (
-        <div className="callout callout-warning">
-          <AlertList items={todo} />
-        </div>
-      )}
+      <section className="panel tab-card">
+        <ul className="nav-tabs project-tabs">
+          {[
+            ['project', 'Project'],
+            ['selection', 'Selection', data.selections.filter((s) => s.projectId === id).length],
+            ['quotation', 'Quotation', data.quotations.filter((q) => q.projectId === id).length],
+          ].map(([key, label, count]) => (
+            <li key={key}>
+              <button className={tab === key ? 'active' : undefined} onClick={() => setTab(key)}>
+                {label}
+                {count > 0 && <span className="tab-count">{count}</span>}
+              </button>
+            </li>
+          ))}
+        </ul>
 
-      <ul className="nav-tabs project-tabs">
-        {[
-          ['project', 'Project'],
-          ['selection', 'Selection', data.selections.filter((s) => s.projectId === id).length],
-          ['quotation', 'Quotation', data.quotations.filter((q) => q.projectId === id).length],
-        ].map(([key, label, count]) => (
-          <li key={key}>
-            <button className={tab === key ? 'active' : undefined} onClick={() => setTab(key)}>
-              {label}
-              {count > 0 && <span className="tab-count">{count}</span>}
-            </button>
-          </li>
-        ))}
-      </ul>
+        <div className="tab-card-body">
+          {tab === 'selection' && <SelectionTab project={project} />}
+          {tab === 'quotation' && <QuotationTab project={project} />}
+          {tab === 'project' && (
+            <>
+              <p className="compulsory">* = Compulsory Field</p>
+              {todo.length > 0 && (
+                <div className="callout callout-warning">
+                  <AlertList items={todo} />
+                </div>
+              )}
+              <Panel
+                title={`Project Information${project.ref ? `: ${project.ref}` : ''}`}
+                toolbar={<span className={`status-dot status-${slug(project.status)}`} title={project.status} />}
+              >
+                <dl className="info-grid">
+                  {info.map(([label, value]) => (
+                    <div key={label} className={label === 'Remarks' ? 'wide' : undefined}>
+                      <dt>{label}</dt>
+                      <dd>{value || '-'}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </Panel>
 
-      {tab === 'selection' && <SelectionTab project={project} />}
-      {tab === 'quotation' && <QuotationTab project={project} />}
-      {tab === 'project' && (
-      <div className="detail-grid">
-        <div className="stack">
-          <Panel title={`Project Information${project.ref ? `: ${project.ref}` : ''}`} icon="folder">
-            <Facts
-              items={[
-                ['Name', projectTitle(project)],
-                ['Client', project.client],
-                ['Country', project.country],
-                ['Project Type', project.projectType],
-                ['Sector', project.sector],
-                ['Bidding Number', project.biddingNumber],
-                ['Consultant', project.consultant],
-                ['Quarter', [project.quarter, project.quarterYear].filter(Boolean).join(' ')],
-                ['RFQ received', shortDate(project.received)],
-                ['Submission due', shortDate(project.due)],
-                ['Quote value', project.value > 0 && money(project.value)],
-                ['Status', project.status],
-              ]}
-            />
-          </Panel>
-          <NextAction project={project} />
-          <DocList projectId={id} />
-          <ActivityLog projectId={id} />
-        </div>
-        <div className="stack">
-          <Panel
-            title="Client contact"
-            icon="user"
-            toolbar={
-              !contact && (
-                <CreateButton
-                  small
-                  label="New contact"
-                  fields={contactFields()}
-                  initial={{ company: project.client }}
-                  onCreate={(values) => save('projects', { id, contactId: save('contacts', values) })}
-                />
-              )
-            }
-          >
-            {contact ? (
-              <div className="contact-card">
-                <div className="avatar">{initials(contact.name)}</div>
-                <div className="contact-lines">
-                  <a href={`#/contacts/${contact.id}`} className="strong">{contact.name}</a>
-                  <span className="muted">{[contact.title, contact.company].filter(Boolean).join(', ')}</span>
-                  {contact.email && (
-                    <a href={`mailto:${contact.email}?subject=${encodeURIComponent(projectTitle(project))}`}>
-                      <Icon name="mail" size={12} /> {contact.email}
-                    </a>
-                  )}
-                  {contact.phone && (
-                    <a href={`tel:${contact.phone}`}>
-                      <Icon name="phone" size={12} /> {contact.phone}
-                    </a>
-                  )}
+              <Panel
+                title="Contact"
+                flush
+                toolbar={
+                  !contact && (
+                    <CreateButton
+                      small
+                      label="New contact"
+                      fields={contactFields()}
+                      initial={{ company: project.client }}
+                      onCreate={(values) => save('projects', { id, contactId: save('contacts', values) })}
+                    />
+                  )
+                }
+              >
+                {contact ? (
+                  <div className="table-responsive">
+                    <table className="table">
+                      <thead>
+                        <tr>
+                          <th>Name</th>
+                          <th>Title</th>
+                          <th>Company</th>
+                          <th>Email</th>
+                          <th>Contact No</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        <tr>
+                          <td>
+                            <a href={`#/contacts/${contact.id}`}>{contact.name}</a>
+                          </td>
+                          <td>{contact.title || '-'}</td>
+                          <td>{contact.company || '-'}</td>
+                          <td>
+                            {contact.email ? (
+                              <a href={`mailto:${contact.email}?subject=${encodeURIComponent(projectTitle(project))}`}>
+                                {contact.email}
+                              </a>
+                            ) : (
+                              '-'
+                            )}
+                          </td>
+                          <td>{contact.phone ? <a href={`tel:${contact.phone}`}>{contact.phone}</a> : '-'}</td>
+                        </tr>
+                      </tbody>
+                    </table>
+                  </div>
+                ) : (
+                  <Empty>No contact yet. Add one, or pick an existing contact with Edit.</Empty>
+                )}
+              </Panel>
+
+              <div className="detail-grid">
+                <div className="stack">
+                  <NextAction project={project} />
+                  <DocList projectId={id} />
+                </div>
+                <div className="stack">
+                  <ActivityLog projectId={id} />
                 </div>
               </div>
-            ) : (
-              <Empty>No contact yet. Add one, or pick an existing contact with Edit.</Empty>
-            )}
-          </Panel>
-          <Panel title="Notes" icon="edit">
-            {project.notes ? <p className="timeline-text">{project.notes}</p> : <Empty>No notes. Add some with Edit.</Empty>}
-          </Panel>
+            </>
+          )}
         </div>
-      </div>
-      )}
+      </section>
     </>
   )
 }

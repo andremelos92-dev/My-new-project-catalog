@@ -1893,3 +1893,92 @@ select.input-addon {
     flex: 1;
   }
 }
+
+/* ---------- Project page: tabs inside a card (TruWise layout) ---------- */
+
+.tab-card {
+  padding: 8px 8px 0;
+}
+
+.tab-card > .nav-tabs {
+  margin: 0;
+  padding: 0 4px;
+  border-bottom: 1px solid #dee2e6;
+}
+
+.tab-card > .nav-tabs button {
+  padding: 10px 18px;
+  font-size: 14px;
+  color: var(--text);
+}
+
+.tab-card > .nav-tabs button.active {
+  margin-bottom: -1px;
+  border-color: #dee2e6;
+  box-shadow: none;
+  color: var(--text-h);
+}
+
+.tab-card-body {
+  padding: 14px 6px 6px;
+}
+
+.tab-card-body > .panel,
+.tab-card-body > .detail-grid {
+  margin-bottom: 18px;
+}
+
+.compulsory {
+  margin: 0 0 12px;
+  font-size: 13px;
+  color: var(--text);
+}
+
+.status-dot {
+  display: inline-block;
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  background: #4fd1c5;
+}
+.status-dot.status-won { background: #1dc9b7; }
+.status-dot.status-lost { background: #fd3995; }
+.status-dot.status-on-hold { background: #adb5bd; }
+.status-dot.status-submitted,
+.status-dot.status-negotiating { background: #886ab5; }
+.status-dot.status-new-rfq { background: #2196f3; }
+
+.info-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0;
+  margin: 0;
+}
+
+.info-grid > div {
+  padding: 10px 14px;
+  border-bottom: 1px solid #f1f1f1;
+}
+
+.info-grid > div.wide {
+  grid-column: 1 / -1;
+}
+
+.info-grid dt {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-h);
+}
+
+.info-grid dd {
+  margin: 6px 0 0;
+  color: var(--text);
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+@media (max-width: 768px) {
+  .info-grid {
+    grid-template-columns: 1fr;
+  }
+}
