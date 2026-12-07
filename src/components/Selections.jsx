@@ -80,7 +80,7 @@ function SelectionTable({ selections, showProject, onOpen }) {
     { key: 'cells', label: 'Cell Per Unit', render: (s) => s.cells, sort: (s) => num(s.cells), className: 'num' },
     { key: 'flow', label: 'Flow Rate', render: (s) => `${fmt(s.flowRate, 2)} l/s`, sort: (s) => num(s.flowRate), className: 'num' },
     { key: 'temps', label: 'Inlet/ Outlet/ Wet Bulb', render: conditions, className: 'nowrap' },
-    { key: 'rfq', label: 'RFQStatus', render: (s) => (s.rfqs?.length ? RFQ_STEPS[s.rfqStep || 0] : '-'), className: 'nowrap' },
+    { key: 'rfq', label: 'RFQStatus', render: (s) => (s.rfqs?.length || s.rfqStep > 0 ? RFQ_STEPS[s.rfqStep || 0] : '-'), className: 'nowrap' },
     {
       key: 'price',
       label: 'Selling Price',
@@ -942,6 +942,33 @@ function SelectionDetails({ selection, onClose }) {
             </strong>
           </span>
         </div>
+      </div>
+
+      <div className="drawer-actions">
+        <button
+          type="button"
+          className="btn btn-primary"
+          disabled={s.rfqStep > 0}
+          title={s.rfqStep > 0 ? `RFQ already at "${RFQ_STEPS[s.rfqStep]}"` : 'Send this selection for AE review'}
+          onClick={() => {
+            update({ rfqStep: 1 })
+            onClose()
+          }}
+        >
+          <Icon name="send" size={13} />
+          {s.rfqStep > 0 ? `RFQ: ${RFQ_STEPS[s.rfqStep]}` : 'Submit RFQ'}
+        </button>
+        <span className="spacer" />
+        <span className="muted saved-hint">
+          <Icon name="check" size={12} /> Changes save as you go
+        </span>
+        <button type="button" className="btn btn-default" onClick={onClose}>
+          Back
+        </button>
+        <button type="button" className="btn btn-success" onClick={onClose}>
+          <Icon name="check" size={13} />
+          Save Selection
+        </button>
       </div>
     </Modal>
   )

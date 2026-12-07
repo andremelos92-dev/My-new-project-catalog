@@ -1982,3 +1982,10 @@ select.input-addon {
     grid-template-columns: 1fr;
   }
 }
+
+.saved-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+}
