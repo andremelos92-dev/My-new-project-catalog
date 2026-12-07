@@ -1,79 +1,213 @@
-import { useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import './App.css'
-import { CompanyDetail, CompanyList } from './components/Companies.jsx'
 import { ContactDetail, ContactList } from './components/Contacts.jsx'
-import { DealBoard, DealDetail } from './components/Deals.jsx'
+import { DocumentList } from './components/Documents.jsx'
 import { Home } from './components/Home.jsx'
-import { TasksPage } from './components/Tasks.jsx'
-import { dueStatus } from './format.js'
-import { CrmContext, exportData, readImport, useCrm, useRoute } from './store.js'
+import { Icon } from './components/icons.jsx'
+import { ProjectDetail, ProjectList } from './components/Projects.jsx'
+import { Reports } from './components/Reports.jsx'
+import { QuickSelection } from './components/Selections.jsx'
+import { isOpen, matches, projectTitle, urgency } from './format.js'
+import { StoreContext, exportData, navigate, readImport, useRoute, useStore, useStoreContext } from './store.js'
 
-const SECTIONS = [
-  ['home', 'Overview'],
-  ['contacts', 'Contacts'],
-  ['companies', 'Companies'],
-  ['deals', 'Deals'],
-  ['tasks', 'Tasks'],
+const NAV = [
+  ['home', 'Dashboard', 'dashboard'],
+  ['projects', 'Projects', 'folder'],
+  ['selection', 'Quick Selection', 'tower'],
+  ['documents', 'Documents', 'file'],
+  ['contacts', 'Contacts', 'users'],
+  ['reports', 'Report', 'trophy'],
 ]
 
 function Page({ section, id }) {
+  if (section === 'projects') return id ? <ProjectDetail id={id} /> : <ProjectList />
   if (section === 'contacts') return id ? <ContactDetail id={id} /> : <ContactList />
-  if (section === 'companies') return id ? <CompanyDetail id={id} /> : <CompanyList />
-  if (section === 'deals') return id ? <DealDetail id={id} /> : <DealBoard />
-  if (section === 'tasks') return <TasksPage />
+  if (section === 'documents') return <DocumentList />
+  if (section === 'selection') return <QuickSelection />
+  if (section === 'reports') return <Reports />
   return <Home />
 }
 
 function App() {
-  const crm = useCrm()
+  const store = useStore()
   const { section, id } = useRoute()
   const fileInput = useRef(null)
-  const dueCount = crm.data.tasks.filter((t) => ['overdue', 'today'].includes(dueStatus(t))).length
+  const [collapsed, setCollapsed] = useState(() => localStorage.getItem('rfq-sidebar') === 'collapsed')
+  const [mobileOpen, setMobileOpen] = useState(false)
+  const { data } = store
+
+  useEffect(() => {
+    localStorage.setItem('rfq-sidebar', collapsed ? 'collapsed' : 'open')
+  }, [collapsed])
+
+  const counts = {
+    home: data.projects.filter((p) => urgency(p, data) <= 2).length,
+    projects: data.projects.filter(isOpen).length,
+    documents: data.docs.filter((d) => d.status !== 'Sent' && data.projects.some((p) => p.id === d.projectId && isOpen(p))).length,
+    contacts: data.contacts.length,
+    selection: data.selections.length,
+  }
 
   async function onImport(e) {
     const file = e.target.files[0]
     e.target.value = ''
     if (!file) return
     try {
-      const data = await readImport(file)
-      if (window.confirm('Replace everything in this CRM with the contents of this file?')) {
-        crm.replace(data)
+      const imported = await readImport(file)
+      if (window.confirm('Replace everything in this tracker with the contents of this file?')) {
+        store.replace(imported)
       }
     } catch (err) {
       window.alert(`Could not import: ${err.message}`)
     }
   }
 
+  const classes = ['page-wrapper', collapsed && 'nav-collapsed', mobileOpen && 'nav-mobile-open'].filter(Boolean).join(' ')
+
   return (
-    <CrmContext.Provider value={crm}>
-      <div className="layout">
-        <nav className="sidebar">
-          <a href="#/" className="brand">CRM</a>
-          <ul>
-            {SECTIONS.map(([key, label]) => (
-              <li key={key}>
-                <a href={`#/${key}`} className={section === key ? 'active' : undefined}>
-                  {label}
-                  {key === 'tasks' && dueCount > 0 && <span className="pill">{dueCount}</span>}
-                </a>
+    <StoreContext.Provider value={store}>
+      <div className={classes}>
+        <aside className="page-sidebar">
+          <a href="#/" className="page-logo">
+            <span className="logo-mark">RQ</span>
+            <span className="logo-text">
+              RFQ Tracker<small>Quotation management</small>
+            </span>
+          </a>
+          {/* Any link clicked in the menu closes it on phones. */}
+          <nav className="nav-menu" onClick={(e) => e.target.closest('a, button') && setMobileOpen(false)}>
+            <div className="nav-title">Navigation</div>
+            <ul>
+              {NAV.map(([key, label, icon]) => (
+                <li key={key}>
+                  <a href={`#/${key}`} className={section === key ? 'active' : undefined} title={label}>
+                    <Icon name={icon} size={17} />
+                    <span className="nav-link-text">{label}</span>
+                    {counts[key] > 0 && (
+                      <span className={key === 'home' ? 'nav-badge danger' : 'nav-badge'}>{counts[key]}</span>
+                    )}
+                  </a>
+                </li>
+              ))}
+            </ul>
+            <div className="nav-title">Data</div>
+            <ul>
+              <li>
+                <button onClick={() => exportData(data)} title="Export a backup">
+                  <Icon name="download" size={17} />
+                  <span className="nav-link-text">Export backup</span>
+                </button>
               </li>
-            ))}
-          </ul>
-          <div className="sidebar-footer">
-            <button className="ghost" onClick={() => exportData(crm.data)}>
-              Export
+              <li>
+                <button onClick={() => fileInput.current.click()} title="Import a backup">
+                  <Icon name="upload" size={17} />
+                  <span className="nav-link-text">Import backup</span>
+                </button>
+              </li>
+            </ul>
+          </nav>
+          <input ref={fileInput} type="file" accept="application/json,.json" hidden onChange={onImport} />
+        </aside>
+        <div className="nav-backdrop" onClick={() => setMobileOpen(false)} />
+
+        <div className="page-content-wrapper">
+          <header className="page-header">
+            <button
+              className="header-icon"
+              aria-label="Toggle menu"
+              onClick={() => (window.innerWidth < 992 ? setMobileOpen((o) => !o) : setCollapsed((c) => !c))}
+            >
+              <Icon name="menu" size={18} />
             </button>
-            <button className="ghost" onClick={() => fileInput.current.click()}>
-              Import
-            </button>
-            <input ref={fileInput} type="file" accept="application/json,.json" hidden onChange={onImport} />
-          </div>
-        </nav>
-        <main className="content">
-          <Page key={`${section}/${id}`} section={section} id={id} />
-        </main>
+            <GlobalSearch />
+            <div className="header-right">
+              <span className="header-date">
+                <Icon name="calendar" size={14} />
+                {new Date().toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}
+              </span>
+              <span className="header-user">
+                <span className="avatar avatar-sm">
+                  <Icon name="user" size={14} />
+                </span>
+                <span className="header-user-name">My workspace</span>
+              </span>
+            </div>
+          </header>
+
+          <main className="page-content">
+            <Page key={`${section}/${id}`} section={section} id={id} />
+          </main>
+
+          <footer className="page-footer">
+            <span>{new Date().getFullYear()} © RFQ Tracker</span>
+            <span className="muted">Saved in this browser · export regularly to back up</span>
+          </footer>
+        </div>
       </div>
-    </CrmContext.Provider>
+    </StoreContext.Provider>
+  )
+}
+
+// Search box in the top bar: finds projects and contacts from any page.
+function GlobalSearch() {
+  const { data } = useStoreContext()
+  const [query, setQuery] = useState('')
+  const [open, setOpen] = useState(false)
+  const q = query.trim()
+  const projects = q
+    ? data.projects.filter((p) => matches(p, q, ['ref', 'name', 'client'])).slice(0, 6)
+    : []
+  const contacts = q ? data.contacts.filter((c) => matches(c, q, ['name', 'company', 'email'])).slice(0, 4) : []
+
+  function go(path) {
+    navigate(path)
+    setQuery('')
+    setOpen(false)
+  }
+
+  return (
+    <div className="header-search" onBlur={(e) => !e.currentTarget.contains(e.relatedTarget) && setOpen(false)}>
+      <Icon name="search" size={15} />
+      <input
+        type="search"
+        placeholder="Search projects and contacts"
+        value={query}
+        onFocus={() => setOpen(true)}
+        onChange={(e) => {
+          setQuery(e.target.value)
+          setOpen(true)
+        }}
+        onKeyDown={(e) => {
+          if (e.key === 'Escape') setOpen(false)
+          if (e.key === 'Enter' && projects[0]) go(`projects/${projects[0].id}`)
+        }}
+      />
+      {open && q && (
+        <div className="search-results">
+          {projects.length + contacts.length === 0 && <div className="search-empty">No matches</div>}
+          {projects.length > 0 && <div className="search-group">Projects</div>}
+          {projects.map((p) => (
+            <button key={p.id} onClick={() => go(`projects/${p.id}`)}>
+              <Icon name="folder" size={14} />
+              <span>
+                {projectTitle(p)}
+                {p.client && <small>{p.client}</small>}
+              </span>
+            </button>
+          ))}
+          {contacts.length > 0 && <div className="search-group">Contacts</div>}
+          {contacts.map((c) => (
+            <button key={c.id} onClick={() => go(`contacts/${c.id}`)}>
+              <Icon name="user" size={14} />
+              <span>
+                {c.name}
+                {c.company && <small>{c.company}</small>}
+              </span>
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
   )
 }
 

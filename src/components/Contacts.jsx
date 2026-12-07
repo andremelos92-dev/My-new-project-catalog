@@ -1,76 +1,96 @@
 import { useState } from 'react'
 import { contactFields } from '../forms.js'
-import { matches, nameOf } from '../format.js'
-import { navigate, useCrmContext } from '../store.js'
-import { ActivityLog, DealsSection, Facts, TasksSection } from './sections.jsx'
-import { CreateButton, Empty, PageHeader, RecordActions } from './ui.jsx'
+import { initials, isOpen, matches } from '../format.js'
+import { navigate, useStoreContext } from '../store.js'
+import { Icon } from './icons.jsx'
+import { Facts, ProjectTable } from './sections.jsx'
+import { CreateButton, DataTable, Empty, PageHeader, Panel, RecordActions, SearchBox } from './ui.jsx'
 
 export function ContactList() {
-  const { data, save } = useCrmContext()
+  const { data, save } = useStoreContext()
   const [query, setQuery] = useState('')
   const rows = data.contacts
-    .map((c) => ({ ...c, company: nameOf(data.companies, c.companyId) }))
-    .filter((c) => matches(c, query, ['name', 'title', 'email', 'phone', 'company']))
+    .filter((c) => matches(c, query, ['name', 'company', 'title', 'email', 'phone']))
     .sort((a, b) => a.name.localeCompare(b.name))
+  const projectCount = (c) => data.projects.filter((p) => p.contactId === c.id).length
+
+  const columns = [
+    {
+      key: 'name',
+      label: 'Name',
+      sort: (c) => c.name,
+      render: (c) => (
+        <div className="name-cell">
+          <span className="avatar avatar-sm">{initials(c.name)}</span>
+          <div>
+            <a href={`#/contacts/${c.id}`} className="strong">{c.name}</a>
+            {c.title && <div className="muted small">{c.title}</div>}
+          </div>
+        </div>
+      ),
+    },
+    { key: 'company', label: 'Company', sort: (c) => c.company || '', render: (c) => c.company },
+    {
+      key: 'email',
+      label: 'Email',
+      sort: (c) => c.email || '',
+      render: (c) => c.email && <a href={`mailto:${c.email}`} onClick={(e) => e.stopPropagation()}>{c.email}</a>,
+    },
+    { key: 'phone', label: 'Phone', className: 'nowrap', render: (c) => c.phone },
+    { key: 'projects', label: 'Projects', sort: projectCount, className: 'num', render: (c) => projectCount(c) || '' },
+  ]
 
   return (
     <>
-      <PageHeader title="Contacts" subtitle={`${data.contacts.length} people`}>
-        <input
-          type="search"
-          className="search"
-          placeholder="Search contacts"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-        />
-        <CreateButton label="New contact" fields={contactFields(data)} onCreate={(v) => save('contacts', v)} />
+      <PageHeader icon="users" title="Contacts" subtitle="Client contacts for every RFQ" crumbs={[['Contacts']]}>
+        <CreateButton label="New contact" fields={contactFields()} onCreate={(v) => save('contacts', v)} />
       </PageHeader>
-      {rows.length === 0 ? (
-        <Empty>{query ? 'No contacts match.' : 'No contacts yet. Add your first one.'}</Empty>
-      ) : (
-        <div className="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>Name</th>
-                <th>Company</th>
-                <th>Email</th>
-                <th>Phone</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((c) => (
-                <tr key={c.id} onClick={() => navigate(`contacts/${c.id}`)}>
-                  <td>
-                    <a href={`#/contacts/${c.id}`} className="strong">{c.name}</a>
-                    {c.title && <div className="muted">{c.title}</div>}
-                  </td>
-                  <td>{c.company}</td>
-                  <td>{c.email}</td>
-                  <td>{c.phone}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
+      <Panel
+        title={`Contacts (${data.contacts.length})`}
+        icon="users"
+        flush
+        toolbar={<SearchBox value={query} onChange={setQuery} placeholder="Search contacts" />}
+      >
+        <DataTable
+          columns={columns}
+          rows={rows}
+          onRowClick={(c) => navigate(`contacts/${c.id}`)}
+          empty={query ? 'No contacts match.' : 'No contacts yet. Add your first one.'}
+        />
+      </Panel>
     </>
   )
 }
 
 export function ContactDetail({ id }) {
-  const { data, save, remove } = useCrmContext()
+  const { data, save, remove } = useStoreContext()
   const contact = data.contacts.find((c) => c.id === id)
-  if (!contact) return <Empty>This contact no longer exists. <a href="#/contacts">Back to contacts</a></Empty>
-  const company = data.companies.find((c) => c.id === contact.companyId)
+  if (!contact) {
+    return (
+      <>
+        <PageHeader icon="users" title="Not found" crumbs={[['Contacts', '#/contacts'], ['Not found']]} />
+        <Panel title="Contact">
+          <Empty>
+            This contact no longer exists. <a href="#/contacts">Back to contacts</a>
+          </Empty>
+        </Panel>
+      </>
+    )
+  }
+  const projects = data.projects.filter((p) => p.contactId === id)
+  const open = projects.filter(isOpen).length
 
   return (
     <>
-      <a href="#/contacts" className="back">← Contacts</a>
-      <PageHeader title={contact.name} subtitle={[contact.title, company?.name].filter(Boolean).join(' at ')}>
+      <PageHeader
+        icon="user"
+        title={contact.name}
+        subtitle={[contact.title, contact.company].filter(Boolean).join(' at ')}
+        crumbs={[['Contacts', '#/contacts'], [contact.name]]}
+      >
         <RecordActions
           title="Contact"
-          fields={contactFields(data)}
+          fields={contactFields()}
           record={contact}
           onSave={(values) => save('contacts', { id, ...values })}
           onDelete={() => {
@@ -79,25 +99,49 @@ export function ContactDetail({ id }) {
           }}
         />
       </PageHeader>
-      <Facts
-        items={[
-          ['Email', contact.email && <a href={`mailto:${contact.email}`}>{contact.email}</a>],
-          ['Phone', contact.phone && <a href={`tel:${contact.phone}`}>{contact.phone}</a>],
-          ['Company', company && <a href={`#/companies/${company.id}`}>{company.name}</a>],
-        ]}
-      />
-      <div className="detail-grid">
-        <ActivityLog
-          activities={data.activities.filter((a) => a.contactId === id)}
-          link={{ contactId: id, companyId: contact.companyId || '' }}
-        />
+      <div className="detail-grid reverse">
         <div className="stack">
-          <TasksSection tasks={data.tasks.filter((t) => t.contactId === id)} initial={{ contactId: id }} />
-          <DealsSection
-            deals={data.deals.filter((d) => d.contactId === id)}
-            initial={{ contactId: id, companyId: contact.companyId }}
-          />
+          <Panel title="Profile" icon="user">
+            <div className="profile">
+              <div className="avatar avatar-lg">{initials(contact.name)}</div>
+              <strong>{contact.name}</strong>
+              <span className="muted">{[contact.title, contact.company].filter(Boolean).join(', ')}</span>
+              <div className="profile-counts">
+                <div>
+                  <b>{projects.length}</b>
+                  <span>Projects</span>
+                </div>
+                <div>
+                  <b>{open}</b>
+                  <span>Open</span>
+                </div>
+              </div>
+            </div>
+            <Facts
+              items={[
+                [
+                  'Email',
+                  contact.email && (
+                    <a href={`mailto:${contact.email}`}>
+                      <Icon name="mail" size={12} /> {contact.email}
+                    </a>
+                  ),
+                ],
+                [
+                  'Phone',
+                  contact.phone && (
+                    <a href={`tel:${contact.phone}`}>
+                      <Icon name="phone" size={12} /> {contact.phone}
+                    </a>
+                  ),
+                ],
+              ]}
+            />
+          </Panel>
         </div>
+        <Panel title="Projects" icon="folder" flush>
+          <ProjectTable projects={projects} empty="No projects with this contact." />
+        </Panel>
       </div>
     </>
   )

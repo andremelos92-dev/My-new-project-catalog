@@ -1,155 +1,9 @@
 import { useState } from 'react'
-import { activityFields, dealFields, taskFields } from '../forms.js'
-import { byNewest, dueStatus, money, nameOf, shortDate } from '../format.js'
-import { useCrmContext } from '../store.js'
-import { CreateButton, Empty, RecordActions, RecordForm } from './ui.jsx'
-
-export function Section({ title, action, children }) {
-  return (
-    <section className="card">
-      <div className="card-header">
-        <h2>{title}</h2>
-        {action}
-      </div>
-      {children}
-    </section>
-  )
-}
-
-// Timeline of notes, calls, emails and meetings. `link` holds the ids
-// (contactId / companyId / dealId) attached to anything logged here.
-export function ActivityLog({ activities, link }) {
-  const { save, remove } = useCrmContext()
-  const [formKey, setFormKey] = useState(0)
-  return (
-    <Section title="Activity">
-      <RecordForm
-        key={formKey}
-        fields={activityFields()}
-        submitLabel="Log activity"
-        onSubmit={(values) => {
-          save('activities', { ...link, ...values })
-          setFormKey((k) => k + 1)
-        }}
-      />
-      {activities.length === 0 ? (
-        <Empty>Nothing logged yet.</Empty>
-      ) : (
-        <ol className="timeline">
-          {[...activities].sort(byNewest).map((a) => (
-            <li key={a.id}>
-              <div className="timeline-meta">
-                <span className={`badge activity-${a.type.toLowerCase()}`}>{a.type}</span>
-                <span>{shortDate(a.date)}</span>
-                <button
-                  className="link danger"
-                  onClick={() => window.confirm('Delete this entry?') && remove('activities', a.id)}
-                >
-                  Delete
-                </button>
-              </div>
-              <p className="timeline-text">{a.text}</p>
-            </li>
-          ))}
-        </ol>
-      )}
-    </Section>
-  )
-}
-
-export function TaskList({ tasks, showLinks = true }) {
-  const { data, save, remove } = useCrmContext()
-  if (tasks.length === 0) return <Empty>No tasks.</Empty>
-  const sorted = [...tasks].sort(
-    (a, b) => a.done - b.done || (a.due || '9999').localeCompare(b.due || '9999'),
-  )
-  return (
-    <ul className="task-list">
-      {sorted.map((t) => {
-        const status = dueStatus(t)
-        const deal = data.deals.find((d) => d.id === t.dealId)
-        return (
-          <li key={t.id} className={`task ${status}`}>
-            <input
-              type="checkbox"
-              checked={t.done}
-              aria-label={`Mark "${t.title}" done`}
-              onChange={() => save('tasks', { id: t.id, done: !t.done })}
-            />
-            <div className="task-body">
-              <span className="task-title">{t.title}</span>
-              {showLinks && (t.contactId || deal) && (
-                <span className="task-links">
-                  {t.contactId && <a href={`#/contacts/${t.contactId}`}>{nameOf(data.contacts, t.contactId)}</a>}
-                  {t.contactId && deal && ' · '}
-                  {deal && <a href={`#/deals/${deal.id}`}>{deal.title}</a>}
-                </span>
-              )}
-            </div>
-            {t.due && <span className="due">{status === 'overdue' ? 'Overdue · ' : ''}{shortDate(t.due)}</span>}
-            <RecordActions
-              title="Task"
-              fields={taskFields(data)}
-              record={t}
-              onSave={(values) => save('tasks', { id: t.id, ...values })}
-              onDelete={() => remove('tasks', t.id)}
-            />
-          </li>
-        )
-      })}
-    </ul>
-  )
-}
-
-export function TasksSection({ tasks, initial }) {
-  const { data, save } = useCrmContext()
-  return (
-    <Section
-      title="Tasks"
-      action={
-        <CreateButton
-          label="New task"
-          fields={taskFields(data)}
-          initial={initial}
-          onCreate={(values) => save('tasks', { ...values, done: false })}
-        />
-      }
-    >
-      <TaskList tasks={tasks} showLinks={false} />
-    </Section>
-  )
-}
-
-export function DealsSection({ deals, initial }) {
-  const { data, save } = useCrmContext()
-  return (
-    <Section
-      title="Deals"
-      action={
-        <CreateButton
-          label="New deal"
-          fields={dealFields(data)}
-          initial={initial}
-          onCreate={(values) => save('deals', values)}
-        />
-      }
-    >
-      {deals.length === 0 ? (
-        <Empty>No deals.</Empty>
-      ) : (
-        <ul className="simple-list">
-          {deals.map((d) => (
-            <li key={d.id}>
-              <a href={`#/deals/${d.id}`}>{d.title}</a>
-              <span className={`badge stage-${d.stage.toLowerCase()}`}>{d.stage}</span>
-              <span className="num">{money(d.value)}</span>
-            </li>
-          ))}
-        </ul>
-      )}
-    </Section>
-  )
-}
+import { activityFields, docFields, nextActionFields } from '../forms.js'
+import { alerts, byNewest, daysUntil, docProgress, money, nameOf, projectTitle, relDays, shortDate, slug, urgency } from '../format.js'
+import { DOC_STATUSES, STATUSES, navigate, useMarkSent, useStoreContext } from '../store.js'
+import { Icon } from './icons.jsx'
+import { CreateButton, DataTable, Empty, Modal, Panel, RecordActions, RecordForm } from './ui.jsx'
 
 export function Facts({ items }) {
   const shown = items.filter(([, value]) => value)
@@ -164,4 +18,279 @@ export function Facts({ items }) {
       ))}
     </dl>
   )
+}
+
+export function StatusBadge({ status }) {
+  return <span className={`badge status-${slug(status)}`}>{status}</span>
+}
+
+const ALERT_ICONS = { overdue: 'alert', today: 'alert', soon: 'clock', info: 'check' }
+
+export function AlertList({ items }) {
+  if (items.length === 0) return null
+  return (
+    <ul className="alerts">
+      {items.map((a) => (
+        <li key={a.text} className={`alert-line ${a.level}`}>
+          <Icon name={ALERT_ICONS[a.level]} size={13} />
+          {a.text}
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+export function FileLocation({ location }) {
+  if (!location) return null
+  if (/^https?:\/\//.test(location)) {
+    return (
+      <a href={location} target="_blank" rel="noopener" className="file-link" onClick={(e) => e.stopPropagation()}>
+        <Icon name="link" size={12} /> Open file
+      </a>
+    )
+  }
+  return (
+    <button
+      className="link file-link"
+      title={`Copy path: ${location}`}
+      onClick={(e) => {
+        e.stopPropagation()
+        navigator.clipboard?.writeText(location)
+      }}
+    >
+      <Icon name="file" size={12} /> Copy path
+    </button>
+  )
+}
+
+// The checklist of documents that go out for a project (RFQ form, proposals, quotes...).
+export function DocList({ projectId }) {
+  const { data, save, remove } = useStoreContext()
+  const markSent = useMarkSent()
+  const docs = data.docs.filter((d) => d.projectId === projectId)
+
+  return (
+    <Panel
+      title="Documents"
+      icon="file"
+      flush
+      toolbar={
+        <CreateButton
+          small
+          label="Add document"
+          fields={docFields()}
+          onCreate={(values) => save('docs', { ...values, projectId })}
+        />
+      }
+    >
+      {docs.length === 0 ? (
+        <Empty>No documents yet. Add the RFQ form, proposals or quotes you need to send.</Empty>
+      ) : (
+        <table className="table doc-table">
+          <thead>
+            <tr>
+              <th>Document</th>
+              <th>Rev</th>
+              <th>Last sent</th>
+              <th>Status</th>
+              <th className="actions-col" />
+            </tr>
+          </thead>
+          <tbody>
+            {docs.map((d) => (
+              <tr key={d.id}>
+                <td>
+                  <span className="strong">{d.name}</span>
+                  {d.location && (
+                    <div>
+                      <FileLocation location={d.location} />
+                    </div>
+                  )}
+                  {d.notes && <div className="small doc-notes">{d.notes}</div>}
+                </td>
+                <td>{d.revision || '0'}</td>
+                <td className="nowrap">{shortDate(d.sentDate)}</td>
+                <td>
+                  <select
+                    className={`form-control form-control-sm status-select status-${slug(d.status)}`}
+                    value={d.status}
+                    aria-label={`Status of ${d.name}`}
+                    onChange={(e) => save('docs', { id: d.id, status: e.target.value })}
+                  >
+                    {DOC_STATUSES.map((s) => (
+                      <option key={s}>{s}</option>
+                    ))}
+                  </select>
+                </td>
+                <td className="actions-col">
+                  <div className="row-actions">
+                    {d.status !== 'Sent' && (
+                      <button className="btn btn-primary btn-xs" onClick={() => markSent(d)} title="Mark sent">
+                        <Icon name="send" size={12} /> Mark sent
+                      </button>
+                    )}
+                    <RecordActions
+                      compact
+                      title="Document"
+                      fields={docFields()}
+                      record={d}
+                      onSave={(values) => save('docs', { id: d.id, ...values })}
+                      onDelete={() => remove('docs', d.id)}
+                    />
+                  </div>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </Panel>
+  )
+}
+
+// The one thing to do next on a project, with a date so it shows up on the dashboard.
+export function NextAction({ project }) {
+  const { save, log } = useStoreContext()
+  const [editing, setEditing] = useState(false)
+  const has = project.nextAction || project.nextDate
+  const n = project.nextDate ? daysUntil(project.nextDate) : null
+  const level = n === null ? '' : n < 0 ? 'overdue' : n === 0 ? 'today' : ''
+
+  function done() {
+    log(project.id, 'Note', `Done: ${project.nextAction || 'next action'}.`)
+    save('projects', { id: project.id, nextAction: '', nextDate: '' })
+  }
+
+  return (
+    <Panel
+      title="Next action"
+      icon="clock"
+      className={`next-action ${level}`}
+      toolbar={
+        <div className="btn-group">
+          {has && (
+            <button className="btn btn-success btn-xs" onClick={done}>
+              <Icon name="check" size={12} /> Done
+            </button>
+          )}
+          <button className="btn btn-default btn-xs" onClick={() => setEditing(true)}>
+            {has ? 'Change' : 'Set next action'}
+          </button>
+        </div>
+      }
+    >
+      {has ? (
+        <p className="next-text">
+          {project.nextAction || 'Next action'}
+          {project.nextDate && (
+            <span className="next-date">
+              <Icon name="calendar" size={13} /> {shortDate(project.nextDate)} ({relDays(project.nextDate)})
+            </span>
+          )}
+        </p>
+      ) : (
+        <Empty>Nothing planned. Set a follow-up so this project doesn't go quiet.</Empty>
+      )}
+      {editing && (
+        <Modal title="Next action" onClose={() => setEditing(false)}>
+          <RecordForm
+            fields={nextActionFields()}
+            initial={has ? project : {}}
+            onCancel={() => setEditing(false)}
+            onSubmit={(values) => {
+              save('projects', { id: project.id, ...values })
+              setEditing(false)
+            }}
+          />
+        </Modal>
+      )}
+    </Panel>
+  )
+}
+
+// Timeline of what was sent, calls, emails, meetings and notes on a project.
+export function ActivityLog({ projectId }) {
+  const { data, save, remove } = useStoreContext()
+  const [formKey, setFormKey] = useState(0)
+  const activities = data.activities.filter((a) => a.projectId === projectId).sort(byNewest)
+  return (
+    <Panel title="History" icon="clock">
+      <RecordForm
+        inline
+        key={formKey}
+        fields={activityFields()}
+        submitLabel="Log it"
+        onSubmit={(values) => {
+          save('activities', { ...values, projectId })
+          setFormKey((k) => k + 1)
+        }}
+      />
+      {activities.length === 0 ? <Empty>Nothing logged yet.</Empty> : <Timeline items={activities} onDelete={(id) => remove('activities', id)} />}
+    </Panel>
+  )
+}
+
+// Activity entries as a vertical timeline. With `showProject`, each entry links to its project.
+export function Timeline({ items, onDelete, showProject }) {
+  const { data } = useStoreContext()
+  return (
+    <ol className="timeline">
+      {items.map((a) => {
+        const project = showProject && data.projects.find((p) => p.id === a.projectId)
+        return (
+          <li key={a.id} className={`activity-${a.type.toLowerCase()}`}>
+            <div className="timeline-meta">
+              <span className={`badge activity-${a.type.toLowerCase()}`}>{a.type}</span>
+              <span className="muted">{shortDate(a.date)}</span>
+              {project && <a href={`#/projects/${project.id}`}>{projectTitle(project)}</a>}
+              {onDelete && (
+                <button className="link danger" onClick={() => window.confirm('Delete this entry?') && onDelete(a.id)}>
+                  Delete
+                </button>
+              )}
+            </div>
+            <p className="timeline-text">{a.text}</p>
+          </li>
+        )
+      })}
+    </ol>
+  )
+}
+
+export function ProjectTable({ projects, empty }) {
+  const { data } = useStoreContext()
+  const columns = [
+    {
+      key: 'ref',
+      label: 'Ref',
+      sort: (p) => p.ref || '',
+      className: 'nowrap',
+      render: (p) => <a href={`#/projects/${p.id}`} className="strong">{p.ref || '—'}</a>,
+    },
+    {
+      key: 'name',
+      label: 'Project',
+      sort: (p) => p.name,
+      render: (p) => (
+        <>
+          <a href={`#/projects/${p.id}`} className="strong">{p.name}</a>
+          <div className="muted small">{[p.client, nameOf(data.contacts, p.contactId)].filter(Boolean).join(' · ')}</div>
+        </>
+      ),
+    },
+    { key: 'status', label: 'Status', sort: (p) => STATUSES.indexOf(p.status), render: (p) => <StatusBadge status={p.status} /> },
+    {
+      key: 'next',
+      label: "What's next",
+      sort: (p) => urgency(p, data),
+      render: (p) => {
+        const first = alerts(p, data)[0]
+        return first && <span className={`alert-text ${first.level}`}>{first.text}</span>
+      },
+    },
+    { key: 'due', label: 'Due', sort: (p) => p.due || '', className: 'nowrap', render: (p) => shortDate(p.due) },
+    { key: 'docs', label: 'Documents', render: (p) => <span className="muted small">{docProgress(data, p.id)}</span> },
+    { key: 'value', label: 'Value', sort: (p) => p.value || 0, className: 'num', render: (p) => p.value > 0 && money(p.value) },
+  ]
+  return <DataTable columns={columns} rows={projects} onRowClick={(p) => navigate(`projects/${p.id}`)} empty={empty} />
 }
