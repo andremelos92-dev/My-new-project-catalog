@@ -1,4 +1,4 @@
-import { ACTIVITY_TYPES, DOC_STATUSES, PROJECT_TYPES, SECTORS, STATUSES, today } from './store.js'
+import { ACCOUNT_STATUSES, ACCOUNT_TYPES, ACTIVITY_TYPES, DOC_STATUSES, PROJECT_TYPES, SECTORS, STATUSES, today } from './store.js'
 
 const options = (list) => list.map((s) => ({ value: s, label: s }))
 
@@ -13,7 +13,7 @@ export function projectFields(data) {
   return [
     { name: 'ref', label: 'Reference', placeholder: 'TTA0160', autoFocus: true },
     { name: 'name', label: 'Project', placeholder: 'Westfield Bondi Stage 2', required: true },
-    { name: 'client', label: 'Client company' },
+    { name: 'companyId', label: 'Client company', type: 'select', options: companyOptions(data, 'No company') },
     { name: 'contactId', label: 'Client contact', type: 'select', options: pick(data.contacts, 'No contact') },
     { name: 'status', label: 'Status', type: 'select', default: STATUSES[0], options: options(STATUSES) },
     { name: 'value', label: 'Quote value ($)', type: 'number', default: 0 },
@@ -26,17 +26,45 @@ export function projectFields(data) {
     { name: 'quarter', label: 'Quarter', type: 'select', default: '', options: [{ value: '', label: '—' }, ...options(['Q1', 'Q2', 'Q3', 'Q4'])] },
     { name: 'quarterYear', label: 'Quarter year', type: 'number', placeholder: String(new Date().getFullYear()) },
     { name: 'due', label: 'Submission due', type: 'date' },
-    { name: 'notes', label: 'Notes', type: 'textarea' },
+    { name: 'notes', label: 'Remarks', type: 'textarea' },
   ]
 }
 
-export function contactFields() {
+export function companyOptions(data, empty) {
   return [
-    { name: 'name', label: 'Name', required: true, autoFocus: true },
-    { name: 'company', label: 'Company' },
+    { value: '', label: empty },
+    ...[...data.companies]
+      .sort((a, b) => a.name.localeCompare(b.name))
+      .map((c) => ({ value: c.id, label: c.accountType ? `${c.name} (${c.accountType})` : c.name })),
+  ]
+}
+
+export function companyFields() {
+  return [
+    { name: 'accountType', label: 'Account Types *', type: 'select', default: 'Contractor', options: options(ACCOUNT_TYPES) },
+    { name: 'accountNo', label: 'Company Account No' },
+    { name: 'name', label: 'Name *', required: true, autoFocus: true, wide: true },
+    { name: 'fax', label: 'FaxNo' },
+    { name: 'phone', label: 'Contact No.', type: 'tel' },
+    { name: 'address', label: 'Address', wide: true },
+    { name: 'city', label: 'City' },
+    { name: 'postcode', label: 'Postcode' },
+    { name: 'state', label: 'State' },
+    { name: 'country', label: 'Country', default: 'Australia' },
+    { name: 'website', label: 'Website', placeholder: 'www.example.com' },
+    { name: 'status', label: 'Status', type: 'select', default: ACCOUNT_STATUSES[0], options: options(ACCOUNT_STATUSES) },
+  ]
+}
+
+export function contactFields(data) {
+  return [
+    { name: 'companyId', label: 'Company', type: 'select', options: companyOptions(data, 'No company') },
+    { name: 'name', label: 'Name *', required: true, autoFocus: true },
     { name: 'title', label: 'Job title' },
+    { name: 'phone', label: 'Contact No.', type: 'tel' },
     { name: 'email', label: 'Email', type: 'email' },
-    { name: 'phone', label: 'Phone', type: 'tel' },
+    { name: 'status', label: 'Status', type: 'select', default: ACCOUNT_STATUSES[0], options: options(ACCOUNT_STATUSES) },
+    { name: 'remarks', label: 'Remarks', type: 'textarea' },
   ]
 }
 

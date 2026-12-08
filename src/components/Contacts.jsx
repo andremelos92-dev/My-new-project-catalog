@@ -12,7 +12,7 @@ export function ContactList() {
   const rows = data.contacts
     .filter((c) => matches(c, query, ['name', 'company', 'title', 'email', 'phone']))
     .sort((a, b) => a.name.localeCompare(b.name))
-  const projectCount = (c) => data.projects.filter((p) => p.contactId === c.id).length
+  const projectCount = (c) => data.projects.filter((p) => p.contactId === c.id || (p.members || []).some((m) => m.contactId === c.id)).length
 
   const columns = [
     {
@@ -29,7 +29,19 @@ export function ContactList() {
         </div>
       ),
     },
-    { key: 'company', label: 'Company', sort: (c) => c.company || '', render: (c) => c.company },
+    {
+      key: 'company',
+      label: 'Company',
+      sort: (c) => c.company || '',
+      render: (c) =>
+        c.companyId ? (
+          <a href={`#/companies/${c.companyId}`} onClick={(e) => e.stopPropagation()}>
+            {c.company}
+          </a>
+        ) : (
+          c.company
+        ),
+    },
     {
       key: 'email',
       label: 'Email',
@@ -43,7 +55,7 @@ export function ContactList() {
   return (
     <>
       <PageHeader icon="users" title="Contacts" subtitle="Client contacts for every RFQ" crumbs={[['Contacts']]}>
-        <CreateButton label="New contact" fields={contactFields()} onCreate={(v) => save('contacts', v)} />
+        <CreateButton label="New contact" fields={contactFields(data)} onCreate={(v) => save('contacts', v)} />
       </PageHeader>
       <Panel
         title={`Contacts (${data.contacts.length})`}
@@ -77,7 +89,7 @@ export function ContactDetail({ id }) {
       </>
     )
   }
-  const projects = data.projects.filter((p) => p.contactId === id)
+  const projects = data.projects.filter((p) => p.contactId === id || (p.members || []).some((m) => m.contactId === id))
   const open = projects.filter(isOpen).length
 
   return (
@@ -90,7 +102,7 @@ export function ContactDetail({ id }) {
       >
         <RecordActions
           title="Contact"
-          fields={contactFields()}
+          fields={contactFields(data)}
           record={contact}
           onSave={(values) => save('contacts', { id, ...values })}
           onDelete={() => {

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import './App.css'
+import { CompanyDetail, CompanyList } from './components/Companies.jsx'
 import { ContactDetail, ContactList } from './components/Contacts.jsx'
 import { DocumentList } from './components/Documents.jsx'
 import { Home } from './components/Home.jsx'
@@ -12,6 +13,7 @@ import { StoreContext, exportData, navigate, readImport, useRoute, useStore, use
 
 const NAV = [
   ['home', 'Dashboard', 'dashboard'],
+  ['companies', 'Company', 'list'],
   ['projects', 'Projects', 'folder'],
   ['selection', 'Quick Selection', 'tower'],
   ['documents', 'Documents', 'file'],
@@ -21,6 +23,7 @@ const NAV = [
 
 function Page({ section, id }) {
   if (section === 'projects') return id ? <ProjectDetail id={id} /> : <ProjectList />
+  if (section === 'companies') return id ? <CompanyDetail id={id} /> : <CompanyList />
   if (section === 'contacts') return id ? <ContactDetail id={id} /> : <ContactList />
   if (section === 'documents') return <DocumentList />
   if (section === 'selection') return <QuickSelection />
@@ -45,6 +48,7 @@ function App() {
     projects: data.projects.filter(isOpen).length,
     documents: data.docs.filter((d) => d.status !== 'Sent' && data.projects.some((p) => p.id === d.projectId && isOpen(p))).length,
     contacts: data.contacts.length,
+    companies: data.companies.length,
     selection: data.selections.length,
   }
 
@@ -157,6 +161,7 @@ function GlobalSearch() {
   const projects = q
     ? data.projects.filter((p) => matches(p, q, ['ref', 'name', 'client'])).slice(0, 6)
     : []
+  const companies = q ? data.companies.filter((c) => matches(c, q, ['name', 'accountType', 'city'])).slice(0, 4) : []
   const contacts = q ? data.contacts.filter((c) => matches(c, q, ['name', 'company', 'email'])).slice(0, 4) : []
 
   function go(path) {
@@ -170,7 +175,7 @@ function GlobalSearch() {
       <Icon name="search" size={15} />
       <input
         type="search"
-        placeholder="Search projects and contacts"
+        placeholder="Search projects, companies, contacts"
         value={query}
         onFocus={() => setOpen(true)}
         onChange={(e) => {
@@ -184,7 +189,7 @@ function GlobalSearch() {
       />
       {open && q && (
         <div className="search-results">
-          {projects.length + contacts.length === 0 && <div className="search-empty">No matches</div>}
+          {projects.length + companies.length + contacts.length === 0 && <div className="search-empty">No matches</div>}
           {projects.length > 0 && <div className="search-group">Projects</div>}
           {projects.map((p) => (
             <button key={p.id} onClick={() => go(`projects/${p.id}`)}>
@@ -192,6 +197,16 @@ function GlobalSearch() {
               <span>
                 {projectTitle(p)}
                 {p.client && <small>{p.client}</small>}
+              </span>
+            </button>
+          ))}
+          {companies.length > 0 && <div className="search-group">Companies</div>}
+          {companies.map((c) => (
+            <button key={c.id} onClick={() => go(`companies/${c.id}`)}>
+              <Icon name="list" size={14} />
+              <span>
+                {c.name}
+                {c.accountType && <small>{c.accountType}</small>}
               </span>
             </button>
           ))}

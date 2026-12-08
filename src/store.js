@@ -6,12 +6,17 @@ const STORAGE_KEY = 'rfq-tracker-v1'
 export const STATUSES = ['New RFQ', 'Preparing', 'Submitted', 'Negotiating', 'On hold', 'Won', 'Lost']
 export const CLOSED = ['Won', 'Lost']
 export const PROJECT_TYPES = ['New Construction', 'Replacement', 'Spare Part']
-export const SECTORS = ['Commercial', 'Industrial', 'Data Centre', 'Healthcare', 'Education', 'Government', 'Others']
+export const SECTORS = [
+  'Manufacturing', 'Commercial Building', 'District Cooling', 'Education', 'Food & Beverage', 'Government', 'Healthcare', 'Hotel',
+  'Oil & Gas', 'Petrol Chemical', 'Power', 'Pulp & Paper', 'Semiconductor', 'Shopping & Retails', 'Steel Mill', 'Transportation Hub', 'Others',
+]
+export const ACCOUNT_TYPES = ['Agent', 'Internal', 'Owner', 'Contractor', 'Consultant', 'Main Contractor']
+export const ACCOUNT_STATUSES = ['Active', 'Suspend']
 export const DOC_STATUSES = ['To do', 'In progress', 'Ready', 'Sent', 'Needs update']
 export const DEFAULT_DOCS = ['RFQ form', 'Technical proposal', 'Commercial proposal']
 export const ACTIVITY_TYPES = ['Note', 'Sent', 'Email', 'Call', 'Meeting']
 
-const EMPTY = { contacts: [], projects: [], docs: [], activities: [], selections: [], quotations: [] }
+const EMPTY = { companies: [], contacts: [], projects: [], docs: [], activities: [], selections: [], quotations: [] }
 
 export function newId() {
   return crypto.randomUUID()
@@ -30,10 +35,50 @@ export function today() {
 function load() {
   try {
     const saved = JSON.parse(localStorage.getItem(STORAGE_KEY))
-    return saved ? { ...EMPTY, ...saved } : EMPTY
+    return saved ? migrate({ ...EMPTY, ...saved }) : EMPTY
   } catch {
     return EMPTY
   }
+}
+
+// Older data kept the company only as text on contacts ("company") and projects
+// ("client"). Turn those names into company records and link them up.
+function migrate(state) {
+  if (state.companies.length > 0 || (state.contacts.length === 0 && state.projects.length === 0)) return sync(state)
+  const companies = []
+  const idFor = (name) => {
+    const clean = String(name || '').trim()
+    if (!clean) return ''
+    let c = companies.find((x) => x.name.toLowerCase() === clean.toLowerCase())
+    if (!c) {
+      c = { id: newId(), name: clean, accountType: 'Contractor', status: 'Active', country: 'Australia', createdAt: new Date().toISOString() }
+      companies.push(c)
+    }
+    return c.id
+  }
+  const contacts = state.contacts.map((c) => ({ ...c, companyId: c.companyId || idFor(c.company) }))
+  const projects = state.projects.map((p) => {
+    if (p.members) return p
+    const contact = contacts.find((c) => c.id === p.contactId)
+    const companyId = idFor(p.client) || contact?.companyId || ''
+    return companyId || p.contactId ? { ...p, members: [{ companyId, contactId: p.contactId || '' }] } : { ...p, members: [] }
+  })
+  return sync({ ...state, companies, contacts, projects })
+}
+
+// Keeps the derived text fields in step with the links: a contact's "company"
+// name, and a project's "client" / "contactId" (its first contact row).
+function sync(state) {
+  const name = (id) => state.companies.find((c) => c.id === id)?.name
+  const contacts = state.contacts.map((c) => (c.companyId && name(c.companyId) !== c.company ? { ...c, company: name(c.companyId) || c.company } : c))
+  const projects = state.projects.map((p) => {
+    const first = p.members?.[0]
+    if (!first) return p
+    const client = name(first.companyId) || ''
+    const contactId = first.contactId || ''
+    return p.client === client && p.contactId === contactId && p.companyId === first.companyId ? p : { ...p, client, contactId, companyId: first.companyId || '' }
+  })
+  return { ...state, contacts, projects }
 }
 
 // Removing a record also cleans up anything that points at it, so the UI never
@@ -41,7 +86,18 @@ function load() {
 function removeRecord(state, collection, id) {
   const next = { ...state, [collection]: state[collection].filter((r) => r.id !== id) }
   if (collection === 'contacts') {
-    next.projects = next.projects.map((p) => (p.contactId === id ? { ...p, contactId: '' } : p))
+    next.projects = next.projects.map((p) => ({
+      ...p,
+      contactId: p.contactId === id ? '' : p.contactId,
+      members: (p.members || []).map((m) => (m.contactId === id ? { ...m, contactId: '' } : m)),
+    }))
+  }
+  if (collection === 'companies') {
+    next.contacts = next.contacts.map((c) => (c.companyId === id ? { ...c, companyId: '' } : c))
+    next.projects = next.projects.map((p) => {
+      const members = (p.members || []).filter((m) => m.companyId !== id)
+      return members.length === (p.members || []).length ? p : { ...p, members, ...(members.length === 0 && { client: '', contactId: '', companyId: '' }) }
+    })
   }
   if (collection === 'projects') {
     next.docs = next.docs.filter((d) => d.projectId !== id)
@@ -57,7 +113,19 @@ function removeRecord(state, collection, id) {
 
 function saveRecord(state, collection, record) {
   const list = state[collection]
-  const exists = list.some((r) => r.id === record.id)
+  const old = list.find((r) => r.id === record.id)
+  const exists = Boolean(old)
+  // The project form edits the first contact row through companyId / contactId.
+  if (collection === 'projects' && !('members' in record) && ('companyId' in record || 'contactId' in record)) {
+    const members = [...(old?.members || [])]
+    const first = { companyId: record.companyId ?? members[0]?.companyId ?? '', contactId: record.contactId ?? members[0]?.contactId ?? '' }
+    if (first.companyId || first.contactId) members[0] = first
+    else members.shift()
+    record = { ...record, members }
+  }
+  if (collection === 'contacts' && record.companyId) {
+    record = { ...record, company: state.companies.find((c) => c.id === record.companyId)?.name || record.company }
+  }
   return {
     ...state,
     [collection]: exists
@@ -69,11 +137,11 @@ function saveRecord(state, collection, record) {
 function reducer(state, action) {
   switch (action.type) {
     case 'save':
-      return saveRecord(state, action.collection, action.record)
+      return sync(saveRecord(state, action.collection, action.record))
     case 'remove':
-      return removeRecord(state, action.collection, action.id)
+      return sync(removeRecord(state, action.collection, action.id))
     case 'replace':
-      return { ...EMPTY, ...action.data }
+      return migrate({ ...EMPTY, ...action.data })
     default:
       return state
   }
@@ -123,6 +191,9 @@ export function sampleData() {
   const now = new Date().toISOString()
   const sarah = newId()
   const tom = newId()
+  const scentre = newId()
+  const built = newId()
+  const engineered = newId()
   const bondi = newId()
   const hospital = newId()
   const school = newId()
@@ -133,14 +204,19 @@ export function sampleData() {
     defaultComponents().map((c) => (changes[c.spec] ? { ...c, ...changes[c.spec] } : c))
   const act = (projectId, type, date, text) => ({ id: newId(), projectId, type, date, text, createdAt: now })
   return {
+    companies: [
+      { id: scentre, name: 'Scentre Group', accountType: 'Owner', status: 'Active', address: '85 Castlereagh St', city: 'Sydney', state: 'NSW', postcode: '2000', country: 'Australia', phone: '02 9358 7000', website: 'www.scentregroup.com', createdAt: now },
+      { id: built, name: 'Built Pty Ltd', accountType: 'Main Contractor', status: 'Active', city: 'Sydney', state: 'NSW', country: 'Australia', createdAt: now },
+      { id: engineered, name: 'Engineered Environments Pty Ltd', accountType: 'Consultant', status: 'Active', city: 'Sydney', state: 'NSW', country: 'Australia', createdAt: now },
+    ],
     contacts: [
-      { id: sarah, name: 'Sarah Nguyen', company: 'Scentre Group', title: 'Project Manager', email: 'sarah@example.com', phone: '0400 000 001', createdAt: now },
-      { id: tom, name: 'Tom Reid', company: 'Built Pty Ltd', title: 'Estimator', email: 'tom@example.com', phone: '0400 000 002', createdAt: now },
+      { id: sarah, companyId: scentre, name: 'Sarah Nguyen', company: 'Scentre Group', title: 'Project Manager', email: 'sarah@example.com', phone: '0400 000 001', createdAt: now },
+      { id: tom, companyId: built, name: 'Tom Reid', company: 'Built Pty Ltd', title: 'Estimator', email: 'tom@example.com', phone: '0400 000 002', createdAt: now },
     ],
     projects: [
-      { id: bondi, ref: 'TTA0160', name: 'Westfield Bondi Stage 2', client: 'Scentre Group', contactId: sarah, status: 'Preparing', received: inDays(-6), due: inDays(3), value: 185000, nextAction: 'Finish technical proposal', nextDate: inDays(0), notes: '', country: 'Australia', projectType: 'New Construction', sector: 'Commercial', consultant: 'Engineered Environments', quarter: 'Q2', quarterYear: 2027, createdAt: now },
-      { id: hospital, ref: 'TTA0152', name: 'Northern Hospital Plant Room', client: 'Built Pty Ltd', contactId: tom, status: 'Submitted', received: inDays(-40), due: inDays(-20), value: 92000, nextAction: '', nextDate: '', notes: 'Sent preliminary pricing only, full quote once drawings are final.', createdAt: now },
-      { id: school, ref: 'TTA0149', name: 'Parramatta School Upgrade', client: 'Built Pty Ltd', contactId: tom, status: 'Negotiating', received: inDays(-60), due: inDays(-45), value: 64000, nextAction: 'Resend commercial proposal Rev 1', nextDate: inDays(-2), notes: '', createdAt: now },
+      { id: bondi, ref: 'TTA0160', name: 'Westfield Bondi Stage 2', client: 'Scentre Group', contactId: sarah, members: [{ companyId: scentre, contactId: sarah }, { companyId: engineered, contactId: '' }], status: 'Preparing', received: inDays(-6), due: inDays(3), value: 185000, nextAction: 'Finish technical proposal', nextDate: inDays(0), notes: '', country: 'Australia', projectType: 'New Construction', sector: 'Commercial Building', consultant: 'Engineered Environments', quarter: 'Q2', quarterYear: 2027, createdAt: now },
+      { id: hospital, ref: 'TTA0152', name: 'Northern Hospital Plant Room', client: 'Built Pty Ltd', contactId: tom, members: [{ companyId: built, contactId: tom }], status: 'Submitted', received: inDays(-40), due: inDays(-20), value: 92000, nextAction: '', nextDate: '', notes: 'Sent preliminary pricing only, full quote once drawings are final.', createdAt: now },
+      { id: school, ref: 'TTA0149', name: 'Parramatta School Upgrade', client: 'Built Pty Ltd', contactId: tom, members: [{ companyId: built, contactId: tom }], status: 'Negotiating', received: inDays(-60), due: inDays(-45), value: 64000, nextAction: 'Resend commercial proposal Rev 1', nextDate: inDays(-2), notes: '', createdAt: now },
     ],
     docs: [
       doc(bondi, 'RFQ form', 'Ready'),

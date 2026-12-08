@@ -141,3 +141,8 @@ export function urgency(project, data) {
   const first = alerts(project, data)[0]
   return first ? LEVELS.indexOf(first.level) : LEVELS.length
 }
+
+// Projects that list this company in their Contact table.
+export function companyProjects(data, companyId) {
+  return data.projects.filter((p) => (p.members || []).some((m) => m.companyId === companyId))
+}

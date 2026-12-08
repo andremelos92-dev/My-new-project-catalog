@@ -1989,3 +1989,60 @@ select.input-addon {
   gap: 4px;
   font-size: 12px;
 }
+
+/* ---------- Companies & project contact rows ---------- */
+
+.member-table td {
+  vertical-align: middle;
+}
+
+.member-table select {
+  min-width: 170px;
+}
+
+.member-contact {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.member-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+}
+
+.company-logo {
+  display: inline-block;
+  margin: 4px 14px 10px;
+  font-size: 22px;
+  font-weight: 700;
+  color: var(--text-h);
+  letter-spacing: -0.02em;
+}
+
+.badge-account-active {
+  background: #e6f8f6;
+  color: #12927f;
+}
+
+.badge-account-suspend {
+  background: #fdecef;
+  color: #d6265b;
+}
+
+.contact-peek {
+  margin: 0 16px 16px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: #fafbfd;
+}
+
+.contact-peek-hdr {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 6px;
+}

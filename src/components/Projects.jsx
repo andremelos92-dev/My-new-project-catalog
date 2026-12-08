@@ -1,7 +1,8 @@
 import { useState } from 'react'
-import { contactFields, projectFields } from '../forms.js'
+import { companyFields, contactFields, projectFields } from '../forms.js'
 import { alerts, isOpen, matches, money, nameOf, projectTitle, shortDate, slug, urgency } from '../format.js'
 import { DEFAULT_DOCS, STATUSES, navigate, useStoreContext } from '../store.js'
+import { Icon } from './icons.jsx'
 import { ActivityLog, AlertList, DocList, NextAction, ProjectTable } from './sections.jsx'
 import { QuotationTab, SelectionTab } from './Selections.jsx'
 import { CreateButton, Empty, PageHeader, Panel, RecordActions, SearchBox } from './ui.jsx'
@@ -85,7 +86,6 @@ export function ProjectDetail({ id }) {
       </>
     )
   }
-  const contact = data.contacts.find((c) => c.id === project.contactId)
   const todo = alerts(project, data).filter((a) => a.level !== 'info')
 
   const info = [
@@ -171,58 +171,7 @@ export function ProjectDetail({ id }) {
                 </dl>
               </Panel>
 
-              <Panel
-                title="Contact"
-                flush
-                toolbar={
-                  !contact && (
-                    <CreateButton
-                      small
-                      label="New contact"
-                      fields={contactFields()}
-                      initial={{ company: project.client }}
-                      onCreate={(values) => save('projects', { id, contactId: save('contacts', values) })}
-                    />
-                  )
-                }
-              >
-                {contact ? (
-                  <div className="table-responsive">
-                    <table className="table">
-                      <thead>
-                        <tr>
-                          <th>Name</th>
-                          <th>Title</th>
-                          <th>Company</th>
-                          <th>Email</th>
-                          <th>Contact No</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        <tr>
-                          <td>
-                            <a href={`#/contacts/${contact.id}`}>{contact.name}</a>
-                          </td>
-                          <td>{contact.title || '-'}</td>
-                          <td>{contact.company || '-'}</td>
-                          <td>
-                            {contact.email ? (
-                              <a href={`mailto:${contact.email}?subject=${encodeURIComponent(projectTitle(project))}`}>
-                                {contact.email}
-                              </a>
-                            ) : (
-                              '-'
-                            )}
-                          </td>
-                          <td>{contact.phone ? <a href={`tel:${contact.phone}`}>{contact.phone}</a> : '-'}</td>
-                        </tr>
-                      </tbody>
-                    </table>
-                  </div>
-                ) : (
-                  <Empty>No contact yet. Add one, or pick an existing contact with Edit.</Empty>
-                )}
-              </Panel>
+              <ProjectContacts project={project} />
 
               <div className="detail-grid">
                 <div className="stack">
@@ -238,5 +187,137 @@ export function ProjectDetail({ id }) {
         </div>
       </section>
     </>
+  )
+}
+
+// ---------- Project > Contact table: one row per company (and its contact) ----------
+
+function ProjectContacts({ project }) {
+  const { data, save } = useStoreContext()
+  const rows = project.members || []
+  const setRows = (members) => save('projects', { id: project.id, members })
+  const setRow = (index, changes) => setRows(rows.map((r, i) => (i === index ? { ...r, ...changes } : r)))
+  const companies = [...data.companies].sort((a, b) => a.name.localeCompare(b.name))
+
+  return (
+    <Panel
+      title="Contact"
+      flush
+      toolbar={
+        <CreateButton
+          small
+          label="New company"
+          fields={companyFields()}
+          onCreate={(values) => setRows([...rows, { companyId: save('companies', values), contactId: '' }])}
+        />
+      }
+    >
+      <div className="table-responsive">
+        <table className="table member-table">
+          <thead>
+            <tr>
+              <th aria-label="Remove" />
+              <th className="num">No</th>
+              <th>Company</th>
+              <th>Company Type</th>
+              <th>Name</th>
+              <th>Email</th>
+              <th>Contact No.</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.length === 0 && (
+              <tr>
+                <td colSpan={7} className="empty-cell">
+                  Click 'Add Row' to insert new record
+                </td>
+              </tr>
+            )}
+            {rows.map((row, index) => {
+              const company = data.companies.find((c) => c.id === row.companyId)
+              const people = data.contacts.filter((c) => c.companyId === row.companyId)
+              const contact = data.contacts.find((c) => c.id === row.contactId)
+              return (
+                <tr key={index}>
+                  <td>
+                    <button
+                      className="btn btn-outline-danger btn-xs"
+                      title="Remove this row"
+                      onClick={() => setRows(rows.filter((_, i) => i !== index))}
+                    >
+                      <Icon name="trash" size={12} />
+                    </button>
+                  </td>
+                  <td className="num">{index + 1}</td>
+                  <td>
+                    <select
+                      className="form-control form-control-sm"
+                      aria-label="Company"
+                      value={row.companyId || ''}
+                      onChange={(e) => setRow(index, { companyId: e.target.value, contactId: '' })}
+                    >
+                      <option value="">Select company</option>
+                      {companies.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.name}
+                        </option>
+                      ))}
+                    </select>
+                    {company && (
+                      <a href={`#/companies/${company.id}`} className="small">
+                        View company
+                      </a>
+                    )}
+                  </td>
+                  <td>{company?.accountType || '-'}</td>
+                  <td>
+                    <div className="member-contact">
+                      <select
+                        className="form-control form-control-sm"
+                        aria-label="Contact"
+                        value={row.contactId || ''}
+                        disabled={!company}
+                        onChange={(e) => setRow(index, { contactId: e.target.value })}
+                      >
+                        <option value="">{company ? (people.length ? 'Select contact' : 'No contacts yet') : 'Pick a company first'}</option>
+                        {people.map((c) => (
+                          <option key={c.id} value={c.id}>
+                            {c.name}
+                          </option>
+                        ))}
+                      </select>
+                      {company && (
+                        <CreateButton
+                          small
+                          label="New"
+                          fields={contactFields(data)}
+                          initial={{ companyId: company.id }}
+                          onCreate={(values) => setRow(index, { contactId: save('contacts', values) })}
+                        />
+                      )}
+                    </div>
+                  </td>
+                  <td>
+                    {contact?.email ? (
+                      <a href={`mailto:${contact.email}?subject=${encodeURIComponent(projectTitle(project))}`}>{contact.email}</a>
+                    ) : (
+                      '-'
+                    )}
+                  </td>
+                  <td className="nowrap">{contact?.phone ? <a href={`tel:${contact.phone}`}>{contact.phone}</a> : '-'}</td>
+                </tr>
+              )
+            })}
+          </tbody>
+        </table>
+      </div>
+      <div className="member-actions">
+        <button className="btn btn-success btn-sm" onClick={() => setRows([...rows, { companyId: '', contactId: '' }])}>
+          <Icon name="plus" size={12} />
+          Add Row
+        </button>
+        <span className="muted small">The first row is the project's client.</span>
+      </div>
+    </Panel>
   )
 }
