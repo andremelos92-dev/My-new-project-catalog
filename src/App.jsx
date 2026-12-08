@@ -4,17 +4,21 @@ import { CompanyDetail, CompanyList } from './components/Companies.jsx'
 import { ContactDetail, ContactList } from './components/Contacts.jsx'
 import { DocumentList } from './components/Documents.jsx'
 import { Home } from './components/Home.jsx'
+import { LeadList } from './components/Leads.jsx'
+import { TaskList } from './components/Tasks.jsx'
 import { Icon } from './components/icons.jsx'
 import { ProjectDetail, ProjectList } from './components/Projects.jsx'
 import { Reports } from './components/Reports.jsx'
 import { QuickSelection } from './components/Selections.jsx'
 import { TeamMenu } from './components/Team.jsx'
-import { daysUntil, isOpen, matches, projectTitle, urgency } from './format.js'
+import { daysUntil, isMine, isOpen, isOpenLead, matches, openTasks, projectTitle, urgency } from './format.js'
 import { StoreContext, exportData, navigate, readImport, useRoute, useStore, useStoreContext } from './store.js'
 
 const NAV = [
   ['home', 'Dashboard', 'dashboard'],
   ['companies', 'Company', 'list'],
+  ['leads', 'Leads', 'layers'],
+  ['tasks', 'Tasks', 'check'],
   ['projects', 'Projects', 'folder'],
   ['selection', 'Quick Selection', 'tower'],
   ['documents', 'Documents', 'file'],
@@ -25,6 +29,8 @@ const NAV = [
 function Page({ section, id }) {
   if (section === 'projects') return id ? <ProjectDetail id={id} /> : <ProjectList />
   if (section === 'companies') return id ? <CompanyDetail id={id} /> : <CompanyList />
+  if (section === 'leads') return <LeadList />
+  if (section === 'tasks') return <TaskList />
   if (section === 'contacts') return id ? <ContactDetail id={id} /> : <ContactList />
   if (section === 'documents') return <DocumentList />
   if (section === 'selection') return <QuickSelection />
@@ -44,12 +50,11 @@ function App() {
     localStorage.setItem('rfq-sidebar', collapsed ? 'collapsed' : 'open')
   }, [collapsed])
 
+  const tasksDue = openTasks(data, (t) => isMine(t, store.currentUser) && t.dueDate && daysUntil(t.dueDate) <= 0).length
   const counts = {
-    home:
-      data.projects.filter((p) => urgency(p, data) <= 2).length +
-      data.companies.filter(
-        (c) => c.nextDate && daysUntil(c.nextDate) <= 0 && (!store.currentUser || !c.ownerId || c.ownerId === store.currentUser.id),
-      ).length,
+    home: data.projects.filter((p) => urgency(p, data) <= 2).length + tasksDue,
+    leads: data.leads.filter(isOpenLead).length,
+    tasks: tasksDue,
     projects: data.projects.filter(isOpen).length,
     documents: data.docs.filter((d) => d.status !== 'Sent' && data.projects.some((p) => p.id === d.projectId && isOpen(p))).length,
     contacts: data.contacts.length,
@@ -93,7 +98,7 @@ function App() {
                     <Icon name={icon} size={17} />
                     <span className="nav-link-text">{label}</span>
                     {counts[key] > 0 && (
-                      <span className={key === 'home' ? 'nav-badge danger' : 'nav-badge'}>{counts[key]}</span>
+                      <span className={key === 'home' || key === 'tasks' ? 'nav-badge danger' : 'nav-badge'}>{counts[key]}</span>
                     )}
                   </a>
                 </li>

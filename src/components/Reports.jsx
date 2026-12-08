@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { money, projectTitle, slug } from '../format.js'
 import { STATUSES, useStoreContext } from '../store.js'
 import { QUOTE_STATUSES, fmt, price, quotationFigures } from '../towers.js'
+import { AccountReport } from './AccountReport.jsx'
 import { Icon } from './icons.jsx'
 import { DataTable, PageHeader, Panel } from './ui.jsx'
 
@@ -104,11 +105,17 @@ export function Reports() {
 
   return (
     <>
-      <PageHeader icon="trophy" title={tab === 'project' ? 'Project Report' : 'Profit Report'} subtitle="Filter by date, status and company, then export" crumbs={[['Report']]} />
+      <PageHeader
+        icon="trophy"
+        title={{ project: 'Project Report', profit: 'Profit Report', account: 'Account Report' }[tab]}
+        subtitle={tab === 'account' ? 'Every account: quoted, won, leads and last contact' : 'Filter by date, status and company, then export'}
+        crumbs={[['Report']]}
+      />
       <ul className="nav-tabs">
         {[
           ['project', 'Project Report'],
           ['profit', 'Profit Report'],
+          ['account', 'Account Report'],
         ].map(([key, label]) => (
           <li key={key}>
             <button
@@ -123,6 +130,10 @@ export function Reports() {
           </li>
         ))}
       </ul>
+      {tab === 'account' ? (
+        <AccountReport downloadCsv={downloadCsv} />
+      ) : (
+      <>
       <Panel title="Search Filter" icon="search">
         <div className="filter-grid">
           <label>
@@ -174,6 +185,8 @@ export function Reports() {
         >
           <DataTable columns={profitColumns} rows={quotes} empty="No quotations match the filter." />
         </Panel>
+      )}
+      </>
       )}
     </>
   )

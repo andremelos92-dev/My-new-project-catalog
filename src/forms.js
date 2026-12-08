@@ -1,4 +1,4 @@
-import { ACCOUNT_STATUSES, ACCOUNT_TYPES, ACTIVITY_TYPES, CONTACT_ROLES, DOC_STATUSES, PROJECT_TYPES, SECTORS, STATUSES, today } from './store.js'
+import { ACCOUNT_STATUSES, ACCOUNT_TYPES, ACTIVITY_TYPES, CONTACT_ROLES, DOC_STATUSES, LEAD_STAGES, PROJECT_TYPES, SECTORS, STATUSES, today } from './store.js'
 
 const options = (list) => list.map((s) => ({ value: s, label: s }))
 
@@ -116,5 +116,34 @@ export function activityFields() {
     { name: 'type', label: 'Type', type: 'select', default: ACTIVITY_TYPES[0], options: options(ACTIVITY_TYPES) },
     { name: 'date', label: 'Date', type: 'date', default: today(), required: true },
     { name: 'text', label: 'What happened?', type: 'textarea', required: true },
+  ]
+}
+
+export function leadFields(data) {
+  return [
+    { name: 'name', label: 'Lead', placeholder: 'Westfield Chatswood tower replacement', required: true, autoFocus: true, wide: true },
+    { name: 'companyId', label: 'Company', type: 'select', options: companyOptions(data, 'No company') },
+    { name: 'contactId', label: 'Contact', type: 'select', options: pick(data.contacts, 'No contact') },
+    { name: 'ownerId', label: 'Owner', type: 'select', options: teamOptions(data, 'No owner') },
+    { name: 'stage', label: 'Stage', type: 'select', default: LEAD_STAGES[0], options: options(LEAD_STAGES) },
+    { name: 'value', label: 'Estimated value ($)', type: 'number', default: 0 },
+    { name: 'probability', label: 'Chance of winning (%)', type: 'number', default: 25 },
+    { name: 'expectedDate', label: 'RFQ expected by', type: 'date' },
+    { name: 'notes', label: 'Notes', type: 'textarea' },
+  ]
+}
+
+export function taskFields(data) {
+  return [
+    { name: 'text', label: 'Task', placeholder: 'Call Sarah about the 2027 budget', required: true, autoFocus: true, wide: true },
+    { name: 'dueDate', label: 'Due', type: 'date', default: today() },
+    { name: 'ownerId', label: 'Owner', type: 'select', options: teamOptions(data, 'No owner') },
+    { name: 'companyId', label: 'Company', type: 'select', options: companyOptions(data, 'No company') },
+    {
+      name: 'projectId',
+      label: 'Project',
+      type: 'select',
+      options: [{ value: '', label: 'No project' }, ...data.projects.map((p) => ({ value: p.id, label: [p.ref, p.name].filter(Boolean).join(' · ') }))],
+    },
   ]
 }

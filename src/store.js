@@ -17,9 +17,11 @@ export const ACCOUNT_STATUSES = ['Active', 'Suspend']
 export const DOC_STATUSES = ['To do', 'In progress', 'Ready', 'Sent', 'Needs update']
 export const DEFAULT_DOCS = ['RFQ form', 'Technical proposal', 'Commercial proposal']
 export const ACTIVITY_TYPES = ['Note', 'Sent', 'Email', 'Call', 'Meeting']
+export const LEAD_STAGES = ['Identified', 'Qualified', 'Expecting RFQ', 'Converted', 'Dropped']
+export const OPEN_LEAD_STAGES = ['Identified', 'Qualified', 'Expecting RFQ']
 export const CONTACT_ROLES = ['Decision maker', 'Project manager', 'Engineer', 'Estimator', 'Purchasing', 'Other']
 
-const EMPTY = { team: [], companies: [], contacts: [], projects: [], docs: [], activities: [], selections: [], quotations: [] }
+const EMPTY = { team: [], companies: [], leads: [], tasks: [], contacts: [], projects: [], docs: [], activities: [], selections: [], quotations: [] }
 
 export function newId() {
   return crypto.randomUUID()
@@ -47,7 +49,25 @@ function load() {
 // Older data kept the company only as text on contacts ("company") and projects
 // ("client"). Turn those names into company records and link them up.
 function migrate(state) {
-  if (state.companies.length > 0 || (state.contacts.length === 0 && state.projects.length === 0)) return sync(state)
+  return sync(followUpsToTasks(linkCompanies(state)))
+}
+
+// Company follow-ups used to be a single next action on the company; they are tasks now.
+function followUpsToTasks(state) {
+  const old = state.companies.filter((c) => c.nextAction || c.nextDate)
+  if (old.length === 0) return state
+  return {
+    ...state,
+    tasks: [
+      ...state.tasks,
+      ...old.map((c) => ({ id: newId(), companyId: c.id, ownerId: c.ownerId || '', text: c.nextAction || 'Follow up', dueDate: c.nextDate || '', done: false, createdAt: new Date().toISOString() })),
+    ],
+    companies: state.companies.map((c) => (c.nextAction || c.nextDate ? { ...c, nextAction: '', nextDate: '' } : c)),
+  }
+}
+
+function linkCompanies(state) {
+  if (state.companies.length > 0 || (state.contacts.length === 0 && state.projects.length === 0)) return state
   const companies = []
   const idFor = (name) => {
     const clean = String(name || '').trim()
@@ -66,7 +86,7 @@ function migrate(state) {
     const companyId = idFor(p.client) || contact?.companyId || ''
     return companyId || p.contactId ? { ...p, members: [{ companyId, contactId: p.contactId || '' }] } : { ...p, members: [] }
   })
-  return sync({ ...state, companies, contacts, projects })
+  return { ...state, companies, contacts, projects }
 }
 
 // Keeps the derived text fields in step with the links: a contact's "company"
@@ -98,19 +118,26 @@ function removeRecord(state, collection, id) {
   if (collection === 'companies') {
     next.contacts = next.contacts.map((c) => (c.companyId === id ? { ...c, companyId: '' } : c))
     next.activities = next.activities.filter((a) => a.companyId !== id || a.projectId)
+    next.tasks = next.tasks.filter((t) => t.companyId !== id)
+    next.leads = next.leads.filter((l) => l.companyId !== id)
     next.projects = next.projects.map((p) => {
       const members = (p.members || []).filter((m) => m.companyId !== id)
       return members.length === (p.members || []).length ? p : { ...p, members, ...(members.length === 0 && { client: '', contactId: '', companyId: '' }) }
     })
   }
   if (collection === 'team') {
-    next.companies = next.companies.map((c) => (c.ownerId === id ? { ...c, ownerId: '' } : c))
+    const unown = (r) => (r.ownerId === id ? { ...r, ownerId: '' } : r)
+    next.companies = next.companies.map(unown)
+    next.leads = next.leads.map(unown)
+    next.tasks = next.tasks.map(unown)
   }
   if (collection === 'projects') {
     next.docs = next.docs.filter((d) => d.projectId !== id)
     next.activities = next.activities.filter((a) => a.projectId !== id)
     next.selections = next.selections.filter((s) => s.projectId !== id)
     next.quotations = next.quotations.filter((q) => q.projectId !== id)
+    next.tasks = next.tasks.filter((t) => t.projectId !== id)
+    next.leads = next.leads.map((l) => (l.projectId === id ? { ...l, projectId: '' } : l))
   }
   if (collection === 'selections') {
     next.quotations = next.quotations.map((q) => ({ ...q, items: (q.items || []).filter((i) => i.selectionId !== id) }))
@@ -227,7 +254,7 @@ export function sampleData() {
   const act = (projectId, type, date, text) => ({ id: newId(), projectId, type, date, text, createdAt: now })
   return {
     companies: [
-      { id: scentre, name: 'Scentre Group', accountType: 'Owner', status: 'Active', nextAction: 'Book a catch-up about their 2027 projects', nextDate: inDays(5), address: '85 Castlereagh St', city: 'Sydney', state: 'NSW', postcode: '2000', country: 'Australia', phone: '02 9358 7000', website: 'www.scentregroup.com', createdAt: now },
+      { id: scentre, name: 'Scentre Group', accountType: 'Owner', status: 'Active', address: '85 Castlereagh St', city: 'Sydney', state: 'NSW', postcode: '2000', country: 'Australia', phone: '02 9358 7000', website: 'www.scentregroup.com', createdAt: now },
       { id: built, name: 'Built Pty Ltd', accountType: 'Main Contractor', status: 'Active', city: 'Sydney', state: 'NSW', country: 'Australia', createdAt: now },
       { id: engineered, name: 'Engineered Environments Pty Ltd', accountType: 'Consultant', status: 'Active', city: 'Sydney', state: 'NSW', country: 'Australia', createdAt: now },
     ],
@@ -277,6 +304,14 @@ export function sampleData() {
         }),
         services: defaultServices(), createdAt: now,
       },
+    ],
+    leads: [
+      { id: newId(), name: 'Westfield Chatswood cooling tower replacement', companyId: scentre, contactId: sarah, stage: 'Qualified', value: 240000, probability: 50, expectedDate: inDays(45), notes: 'Sarah mentioned it over coffee; budget approved for next year.', createdAt: now },
+      { id: newId(), name: 'Built: Liverpool Hospital stage 3', companyId: built, contactId: tom, stage: 'Expecting RFQ', value: 120000, probability: 70, expectedDate: inDays(10), createdAt: now },
+    ],
+    tasks: [
+      { id: newId(), companyId: scentre, text: 'Book a catch-up about their 2027 projects', dueDate: inDays(5), done: false, createdAt: now },
+      { id: newId(), companyId: built, text: 'Send Tom our updated product catalogue', dueDate: inDays(-1), done: false, createdAt: now },
     ],
     quotations: [
       { id: newId(), projectId: bondi, name: 'TTA0160 Westfield Bondi Stage 2', number: 'TTA/AST/12098/2026', date: inDays(-2), company: 'Scentre Group', type: 'Normal', currency: 'AUD', status: 'Open', incoterm: 'DAP', salesUser: 'Andre Santos', items: [{ selectionId: sel2, qty: 1 }], createdAt: now },

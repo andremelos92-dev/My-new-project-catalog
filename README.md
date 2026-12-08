@@ -10,12 +10,14 @@ top bar that finds projects and contacts from any page, and sortable, paginated 
 - **Dashboard**: totals, the pipeline by status, recent activity, every project that needs attention, account follow-ups due this week (and accounts with open projects but no contact for 30 days), and a reminder to export a backup every 7 days
 - **Company** (Account): every company (owner, contractor, consultant and so on) with its details and contacts. A project's Contact table lists one row per company and its contact; the first row is the client. Each company also has an account owner, its totals (quoted, won, lost, win rate, last contact), a next follow-up, and an Activity tab for calls, meetings, emails and notes. Contacts have a role and one main contact per company
 - **Team** (top bar): add the people who use the tracker and pick who is using this browser. Their name goes on what they log, and **My accounts** filters the company list to the companies they own
+- **Leads**: work you expect before the RFQ arrives, with estimated value, chance of winning (weighted value) and when the RFQ is expected. **Convert to RFQ** turns a lead into a project
+- **Tasks**: follow-ups and to-dos across all accounts, grouped by overdue, today, next 7 days and later; Mine or Everyone. Ticking one off logs it on its company or project. Each company page has its own task list
 - **Projects**: all RFQs, filtered by status tab. Each project has three tabs: **Project** (summary, documents, history),
   **Selection** (the cooling towers selected for it) and **Quotation** (quotes built from those selections)
 - **Quick Selection**: every tower selection across all projects, plus the performance tables the search uses
 - **Documents**: every document across all projects, so you can see what still has to go out
 - **Contacts**: client contacts and their projects
-- **Report**: a Project Report (projects by month and status, with totals) and a Profit Report (cost, selling,
+- **Report**: an Account Report (by owner and by company: quoted, open, won, win rate, weighted leads, last contact; filter accounts quiet for 30/60/90 days), a Project Report (projects by month and status, with totals) and a Profit Report (cost, selling,
   profit and margin per quotation), both filtered by date, status and company and exportable to CSV
 
 The **Dashboard** lists every open project that needs attention:

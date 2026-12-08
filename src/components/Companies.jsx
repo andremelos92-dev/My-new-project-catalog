@@ -7,9 +7,11 @@ import {
   companyStats,
   daysQuiet,
   dueLevel,
+  isOpenLead,
   lastContact,
   money,
   nameOf,
+  nextTask,
   projectTitle,
   relDays,
   shortDate,
@@ -17,7 +19,9 @@ import {
 } from '../format.js'
 import { ACCOUNT_STATUSES, ACCOUNT_TYPES, navigate, useStoreContext } from '../store.js'
 import { Icon } from './icons.jsx'
-import { NextAction, StatusBadge, Timeline } from './sections.jsx'
+import { CompanyLeads } from './Leads.jsx'
+import { StatusBadge, Timeline } from './sections.jsx'
+import { TaskPanel } from './Tasks.jsx'
 import { CreateButton, DataTable, Empty, PageHeader, Panel, RecordActions, RecordForm } from './ui.jsx'
 
 const NO_FILTER = { name: '', status: '', accountType: '', ownerId: '' }
@@ -67,16 +71,18 @@ export function CompanyList() {
     {
       key: 'next',
       label: 'Next follow-up',
-      sort: (c) => c.nextDate || '9999',
-      render: (c) =>
-        c.nextAction || c.nextDate ? (
-          <span className={`alert-text ${dueLevel(c.nextDate)}`}>
-            {c.nextAction || 'Follow up'}
-            {c.nextDate && ` (${relDays(c.nextDate)})`}
+      sort: (c) => nextTask(data, c.id)?.dueDate || '9999',
+      render: (c) => {
+        const t = nextTask(data, c.id)
+        return t ? (
+          <span className={`alert-text ${dueLevel(t.dueDate)}`}>
+            {t.text}
+            {t.dueDate && ` (${relDays(t.dueDate)})`}
           </span>
         ) : (
           '-'
-        ),
+        )
+      },
     },
     { key: 'status', label: 'Status', sort: (c) => c.status || 'Active', render: (c) => <AccountStatus status={c.status} /> },
   ]
@@ -223,6 +229,7 @@ export function CompanyDetail({ id }) {
   const contacts = data.contacts.filter((c) => c.companyId === id)
   const projects = companyProjects(data, id)
   const activities = companyActivities(data, id)
+  const openLeads = data.leads.filter((l) => l.companyId === id && isOpenLead(l)).length
 
   const info = [
     ['Account Types', company.accountType],
@@ -264,6 +271,7 @@ export function CompanyDetail({ id }) {
             ['company', 'Company'],
             ['contact', 'Contact', contacts.length],
             ['project', 'Project', projects.length],
+            ['leads', 'Leads', openLeads],
             ['activity', 'Activity', activities.length],
           ].map(([key, label, count]) => (
             <li key={key}>
@@ -279,7 +287,7 @@ export function CompanyDetail({ id }) {
           {tab === 'company' && (
             <>
               <p className="compulsory">* = Compulsory Field</p>
-              <NextAction company={company} />
+              <TaskPanel companyId={company.id} />
               <Panel title="Company Info" toolbar={<span className={`status-dot status-${slug(company.status || 'Active')}`} />}>
                 <div className="company-logo">{company.name}</div>
                 <dl className="info-grid">
@@ -322,6 +330,8 @@ export function CompanyDetail({ id }) {
               />
             </Panel>
           )}
+
+          {tab === 'leads' && <CompanyLeads company={company} />}
 
           {tab === 'activity' && <CompanyActivity company={company} contacts={contacts} activities={activities} />}
         </div>

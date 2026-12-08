@@ -1,5 +1,24 @@
 import { useState } from 'react'
-import { QUIET_DAYS, alerts, byNewest, companyProjects, daysQuiet, daysUntil, dueLevel, isOpen, lastActivity, money, nameOf, projectTitle, relDays, slug, urgency } from '../format.js'
+import {
+  QUIET_DAYS,
+  alerts,
+  byNewest,
+  companyProjects,
+  daysQuiet,
+  daysUntil,
+  dueLevel,
+  isMine,
+  isOpen,
+  isOpenLead,
+  lastActivity,
+  money,
+  nameOf,
+  openTasks,
+  projectTitle,
+  relDays,
+  slug,
+  urgency,
+} from '../format.js'
 import { STATUSES, exportData, lastBackup, sampleData, useStoreContext } from '../store.js'
 import { Icon } from './icons.jsx'
 import { NewProjectButton } from './Projects.jsx'
@@ -183,35 +202,50 @@ function BackupReminder() {
   )
 }
 
-// Company follow-ups that are due, then active accounts with open projects that have gone quiet.
-// With a current user picked, only their accounts (and accounts with no owner) are shown.
+// What needs doing on accounts: tasks due this week, leads whose RFQ is expected soon, and
+// active accounts with open projects that have gone quiet. With a current user picked, only
+// theirs (and unassigned ones) are shown.
 function AccountFollowUps() {
   const { data, currentUser } = useStoreContext()
-  const relevant = data.companies.filter((c) => (c.status || 'Active') === 'Active' && (!currentUser || !c.ownerId || c.ownerId === currentUser.id))
-  const due = relevant
-    .filter((c) => c.nextDate && daysUntil(c.nextDate) <= 7)
-    .sort((a, b) => a.nextDate.localeCompare(b.nextDate))
-  const quiet = relevant.filter((c) => {
-    if (due.includes(c) || !companyProjects(data, c.id).some(isOpen)) return false
+  const tasks = openTasks(data, (t) => isMine(t, currentUser) && t.dueDate && daysUntil(t.dueDate) <= 7)
+  const leads = data.leads
+    .filter((l) => isOpenLead(l) && isMine(l, currentUser) && l.expectedDate && daysUntil(l.expectedDate) <= 14)
+    .sort((a, b) => a.expectedDate.localeCompare(b.expectedDate))
+  const quiet = data.companies.filter((c) => {
+    if ((c.status || 'Active') !== 'Active' || !isMine(c, currentUser) || !companyProjects(data, c.id).some(isOpen)) return false
     const days = daysQuiet(data, c.id)
     return days === null || days >= QUIET_DAYS
   })
-  const title = currentUser ? 'My account follow-ups' : 'Account follow-ups'
+  const total = tasks.length + leads.length + quiet.length
+  const companyName = (id) => nameOf(data.companies, id)
   return (
-    <Panel title={`${title} (${due.length + quiet.length})`} icon="users" flush>
-      {due.length + quiet.length === 0 ? (
-        <Empty>No account follow-ups due this week.</Empty>
+    <Panel title={`${currentUser ? 'My follow-ups' : 'Follow-ups'} (${total})`} icon="users" flush toolbar={<a href="#/tasks" className="small">All tasks</a>}>
+      {total === 0 ? (
+        <Empty>No tasks due this week and no accounts going quiet.</Empty>
       ) : (
         <ul className="attention-list">
-          {due.map((c) => (
-            <li key={c.id} className={`attention-item ${dueLevel(c.nextDate)}`}>
-              <a href={`#/companies/${c.id}`}>
+          {tasks.map((t) => (
+            <li key={t.id} className={`attention-item ${dueLevel(t.dueDate)}`}>
+              <a href={t.companyId ? `#/companies/${t.companyId}` : t.projectId ? `#/projects/${t.projectId}` : '#/tasks'}>
                 <div className="attention-head">
-                  <strong>{c.name}</strong>
-                  <span className="muted small">{nameOf(data.team, c.ownerId)}</span>
+                  <strong>{t.text}</strong>
+                  <span className="muted small">{nameOf(data.team, t.ownerId)}</span>
                 </div>
-                <span className={`alert-text ${dueLevel(c.nextDate)}`}>
-                  {c.nextAction || 'Follow up'} ({relDays(c.nextDate)})
+                <span className={`alert-text ${dueLevel(t.dueDate)}`}>
+                  {[companyName(t.companyId), `due ${relDays(t.dueDate)}`].filter(Boolean).join(' · ')}
+                </span>
+              </a>
+            </li>
+          ))}
+          {leads.map((l) => (
+            <li key={l.id} className={`attention-item ${dueLevel(l.expectedDate)}`}>
+              <a href="#/leads">
+                <div className="attention-head">
+                  <strong>{l.name}</strong>
+                  <span className="badge lead-badge">Lead</span>
+                </div>
+                <span className={`alert-text ${dueLevel(l.expectedDate)}`}>
+                  {[companyName(l.companyId), `RFQ expected ${relDays(l.expectedDate)}`, money(l.value)].filter(Boolean).join(' · ')}
                 </span>
               </a>
             </li>

@@ -1,4 +1,4 @@
-import { CLOSED, today } from './store.js'
+import { CLOSED, OPEN_LEAD_STAGES, today } from './store.js'
 
 const moneyFormat = new Intl.NumberFormat(undefined, {
   style: 'currency',
@@ -193,4 +193,28 @@ export function companyStats(data, companyId) {
     lostValue: total(lost),
     winRate: decided ? Math.round((won.length / decided) * 100) : null,
   }
+}
+
+export function isOpenLead(lead) {
+  return OPEN_LEAD_STAGES.includes(lead.stage || 'Identified')
+}
+
+// A lead's value weighted by its chance of winning.
+export function weighted(lead) {
+  return ((Number(lead.value) || 0) * (Number(lead.probability) || 0)) / 100
+}
+
+// Open tasks, earliest due first (tasks with no date last).
+export function openTasks(data, test = () => true) {
+  return data.tasks.filter((t) => !t.done && test(t)).sort((a, b) => (a.dueDate || '9999').localeCompare(b.dueDate || '9999'))
+}
+
+// The next open task for a company, or undefined.
+export function nextTask(data, companyId) {
+  return openTasks(data, (t) => t.companyId === companyId)[0]
+}
+
+// Tasks and leads "for me": mine, or nobody's, when someone is picked as the current user.
+export function isMine(record, currentUser) {
+  return !currentUser || !record.ownerId || record.ownerId === currentUser.id
 }

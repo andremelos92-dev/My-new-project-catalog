@@ -2158,3 +2158,96 @@ select.input-addon {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+
+/* ---------- Tasks and leads ---------- */
+
+.task-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.task-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 9px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.task-row:last-child {
+  border-bottom: 0;
+}
+
+.task-row input[type='checkbox'] {
+  margin-top: 3px;
+  width: 16px;
+  height: 16px;
+  cursor: pointer;
+}
+
+.task-main {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.task-text {
+  color: var(--text-h);
+}
+
+.task-row.done .task-text {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+
+.task-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  font-size: 12px;
+}
+
+.task-group-overdue {
+  border-left: 3px solid var(--danger);
+}
+
+.task-group-today {
+  border-left: 3px solid var(--warning);
+}
+
+.nav-tabs-gap {
+  flex: 1;
+}
+
+.lead-identified {
+  color: var(--gray);
+}
+
+.lead-qualified {
+  color: var(--info);
+}
+
+.lead-expecting-rfq {
+  color: var(--warning);
+}
+
+.lead-dropped {
+  color: var(--danger);
+}
+
+.lead-converted {
+  background: #e9f6ec;
+  color: var(--success-dark);
+}
+
+.lead-badge {
+  background: #f1ecfb;
+  color: var(--purple);
+}
+
+.lead-totals {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
