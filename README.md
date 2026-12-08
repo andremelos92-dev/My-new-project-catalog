@@ -73,5 +73,5 @@ and **Import backup** to load one back, including on a different computer.
 
 ## Publishing
 
-Every push to `main` builds the app and publishes it to the `gh-pages` branch
-(see `.github/workflows/deploy.yml`). Live at https://andremelos92-dev.github.io/My-new-project-catalog/
+Vercel deploys every push to `main`: live at https://my-new-project-catalog.vercel.app
+GitHub Actions (`.github/workflows/ci.yml`) lints and builds each push and pull request.
