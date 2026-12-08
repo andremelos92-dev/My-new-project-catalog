@@ -146,3 +146,51 @@ export function urgency(project, data) {
 export function companyProjects(data, companyId) {
   return data.projects.filter((p) => (p.members || []).some((m) => m.companyId === companyId))
 }
+
+// How long without any contact before an account counts as gone quiet.
+export const QUIET_DAYS = 30
+
+// overdue / today / soon (within 3 days) / info, for a follow-up date.
+export function dueLevel(iso) {
+  if (!iso) return 'info'
+  const n = daysUntil(iso)
+  return n < 0 ? 'overdue' : n === 0 ? 'today' : n <= 3 ? 'soon' : 'info'
+}
+
+// Everything logged against the company itself or any of its projects, newest first.
+export function companyActivities(data, companyId) {
+  const projectIds = new Set(companyProjects(data, companyId).map((p) => p.id))
+  return data.activities.filter((a) => a.companyId === companyId || projectIds.has(a.projectId)).sort(byNewest)
+}
+
+// Date of the most recent activity with this company ('' if none).
+export function lastContact(data, companyId) {
+  return companyActivities(data, companyId)[0]?.date || ''
+}
+
+// Days since the last contact, or null when there has never been any.
+export function daysQuiet(data, companyId) {
+  const last = lastContact(data, companyId)
+  return last ? -daysUntil(last) : null
+}
+
+// Totals across every project the company is on.
+export function companyStats(data, companyId) {
+  const projects = companyProjects(data, companyId)
+  const total = (list) => list.reduce((s, p) => s + (Number(p.value) || 0), 0)
+  const open = projects.filter(isOpen)
+  const won = projects.filter((p) => p.status === 'Won')
+  const lost = projects.filter((p) => p.status === 'Lost')
+  const decided = won.length + lost.length
+  return {
+    projects: projects.length,
+    open: open.length,
+    quoted: total(projects),
+    pipeline: total(open),
+    won: won.length,
+    wonValue: total(won),
+    lost: lost.length,
+    lostValue: total(lost),
+    winRate: decided ? Math.round((won.length / decided) * 100) : null,
+  }
+}

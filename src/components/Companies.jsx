@@ -1,29 +1,43 @@
 import { useState } from 'react'
-import { companyFields, contactFields } from '../forms.js'
-import { companyProjects, projectTitle, slug } from '../format.js'
+import { companyActivityFields, companyFields, contactFields } from '../forms.js'
+import {
+  QUIET_DAYS,
+  companyActivities,
+  companyProjects,
+  companyStats,
+  daysQuiet,
+  dueLevel,
+  lastContact,
+  money,
+  nameOf,
+  projectTitle,
+  relDays,
+  shortDate,
+  slug,
+} from '../format.js'
 import { ACCOUNT_STATUSES, ACCOUNT_TYPES, navigate, useStoreContext } from '../store.js'
 import { Icon } from './icons.jsx'
-import { StatusBadge } from './sections.jsx'
-import { CreateButton, DataTable, Empty, PageHeader, Panel, RecordActions } from './ui.jsx'
+import { NextAction, StatusBadge, Timeline } from './sections.jsx'
+import { CreateButton, DataTable, Empty, PageHeader, Panel, RecordActions, RecordForm } from './ui.jsx'
 
-const NO_FILTER = { name: '', status: '', accountType: '' }
-
-const dateOf = (r) => (r.createdAt || '').slice(0, 10)
+const NO_FILTER = { name: '', status: '', accountType: '', ownerId: '' }
 
 // ---------- Account > Company listing ----------
 
 export function CompanyList() {
-  const { data, save } = useStoreContext()
+  const { data, save, currentUser } = useStoreContext()
   const [draft, setDraft] = useState(NO_FILTER)
   const [filter, setFilter] = useState(NO_FILTER)
   const set = (name) => (e) => setDraft((f) => ({ ...f, [name]: e.target.value }))
+  const mine = Boolean(currentUser) && filter.ownerId === currentUser.id
 
   const rows = data.companies
     .filter(
       (c) =>
         (!filter.name || c.name.toLowerCase().includes(filter.name.trim().toLowerCase())) &&
         (!filter.status || (c.status || 'Active') === filter.status) &&
-        (!filter.accountType || c.accountType === filter.accountType),
+        (!filter.accountType || c.accountType === filter.accountType) &&
+        (!filter.ownerId || (filter.ownerId === 'none' ? !c.ownerId : c.ownerId === filter.ownerId)),
     )
     .sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''))
 
@@ -40,11 +54,38 @@ export function CompanyList() {
       ),
     },
     { key: 'type', label: 'Account Types', sort: (c) => c.accountType || '', render: (c) => c.accountType || '-' },
+    { key: 'owner', label: 'Owner', sort: (c) => nameOf(data.team, c.ownerId), render: (c) => nameOf(data.team, c.ownerId) || '-' },
     { key: 'contacts', label: 'Contacts', className: 'num', render: (c) => data.contacts.filter((x) => x.companyId === c.id).length || '' },
     { key: 'projects', label: 'Projects', className: 'num', render: (c) => companyProjects(data, c.id).length || '' },
-    { key: 'created', label: 'Created Date', className: 'nowrap', sort: dateOf, render: dateOf },
+    {
+      key: 'last',
+      label: 'Last contact',
+      className: 'nowrap',
+      sort: (c) => lastContact(data, c.id),
+      render: (c) => <LastContact data={data} company={c} />,
+    },
+    {
+      key: 'next',
+      label: 'Next follow-up',
+      sort: (c) => c.nextDate || '9999',
+      render: (c) =>
+        c.nextAction || c.nextDate ? (
+          <span className={`alert-text ${dueLevel(c.nextDate)}`}>
+            {c.nextAction || 'Follow up'}
+            {c.nextDate && ` (${relDays(c.nextDate)})`}
+          </span>
+        ) : (
+          '-'
+        ),
+    },
     { key: 'status', label: 'Status', sort: (c) => c.status || 'Active', render: (c) => <AccountStatus status={c.status} /> },
   ]
+
+  function toggleMine() {
+    const next = { ...filter, ownerId: mine ? '' : currentUser.id }
+    setDraft(next)
+    setFilter(next)
+  }
 
   return (
     <>
@@ -80,22 +121,34 @@ export function CompanyList() {
               ))}
             </select>
           </label>
+          <label>
+            <span>Owner</span>
+            <select className="form-control" value={draft.ownerId} onChange={set('ownerId')}>
+              <option value="">All</option>
+              {data.team.map((u) => (
+                <option key={u.id} value={u.id}>
+                  {u.name}
+                </option>
+              ))}
+              <option value="none">No owner</option>
+            </select>
+          </label>
           <div className="filter-actions">
             <span />
             <div className="btn-row">
-            <button type="submit" className="btn btn-primary">
-              Search
-            </button>
-            <button
-              type="button"
-              className="btn btn-default"
-              onClick={() => {
-                setDraft(NO_FILTER)
-                setFilter(NO_FILTER)
-              }}
-            >
-              Reset
-            </button>
+              <button type="submit" className="btn btn-primary">
+                Search
+              </button>
+              <button
+                type="button"
+                className="btn btn-default"
+                onClick={() => {
+                  setDraft(NO_FILTER)
+                  setFilter(NO_FILTER)
+                }}
+              >
+                Reset
+              </button>
             </div>
           </div>
         </form>
@@ -106,12 +159,20 @@ export function CompanyList() {
         icon="users"
         flush
         toolbar={
-          <CreateButton
-            small
-            label="Add New"
-            fields={companyFields()}
-            onCreate={(values) => navigate(`companies/${save('companies', values)}`)}
-          />
+          <div className="btn-row">
+            {currentUser && (
+              <button className={`btn btn-xs ${mine ? 'btn-primary' : 'btn-default'}`} onClick={toggleMine}>
+                <Icon name="user" size={12} /> My accounts
+              </button>
+            )}
+            <CreateButton
+              small
+              label="Add New"
+              fields={companyFields(data)}
+              initial={currentUser ? { ownerId: currentUser.id } : undefined}
+              onCreate={(values) => navigate(`companies/${save('companies', values)}`)}
+            />
+          </div>
         }
       >
         <DataTable
@@ -129,7 +190,19 @@ function AccountStatus({ status = 'Active' }) {
   return <span className={`badge badge-account-${slug(status)}`}>{status}</span>
 }
 
-// ---------- Company page: Company / Contact / Project tabs ----------
+// Last contact date, flagged when the account has gone quiet.
+function LastContact({ data, company }) {
+  const last = lastContact(data, company.id)
+  if (!last) return <span className="muted">Never</span>
+  const quiet = daysQuiet(data, company.id) >= QUIET_DAYS
+  return (
+    <span className={quiet ? 'alert-text soon' : undefined} title={quiet ? `No contact for ${QUIET_DAYS}+ days` : undefined}>
+      {shortDate(last)}
+    </span>
+  )
+}
+
+// ---------- Company page: Company / Contact / Project / Activity tabs ----------
 
 export function CompanyDetail({ id }) {
   const { data, save, remove } = useStoreContext()
@@ -149,20 +222,23 @@ export function CompanyDetail({ id }) {
   }
   const contacts = data.contacts.filter((c) => c.companyId === id)
   const projects = companyProjects(data, id)
+  const activities = companyActivities(data, id)
 
   const info = [
     ['Account Types', company.accountType],
+    ['Account owner', nameOf(data.team, company.ownerId)],
     ['Company Account No', company.accountNo],
     ['Name', company.name],
     ['FaxNo', company.fax],
     ['Contact No.', company.phone],
     ['Website', company.website],
+    ['Main contact', contacts.find((c) => c.main === 'Yes')?.name],
+    ['Status', company.status || 'Active'],
     ['Address', company.address],
     ['City', company.city],
     ['Postcode', company.postcode],
     ['State', company.state],
     ['Country', company.country],
-    ['Status', company.status || 'Active'],
   ]
 
   return (
@@ -170,7 +246,7 @@ export function CompanyDetail({ id }) {
       <PageHeader icon="list" title="Company" crumbs={[['Company Listing', '#/companies'], ['Company']]}>
         <RecordActions
           title="Company"
-          fields={companyFields()}
+          fields={companyFields(data)}
           record={company}
           onSave={(values) => save('companies', { id, ...values })}
           onDelete={() => {
@@ -180,12 +256,15 @@ export function CompanyDetail({ id }) {
         />
       </PageHeader>
 
+      <AccountTotals company={company} />
+
       <section className="panel tab-card">
         <ul className="nav-tabs project-tabs">
           {[
             ['company', 'Company'],
             ['contact', 'Contact', contacts.length],
             ['project', 'Project', projects.length],
+            ['activity', 'Activity', activities.length],
           ].map(([key, label, count]) => (
             <li key={key}>
               <button className={tab === key ? 'active' : undefined} onClick={() => setTab(key)}>
@@ -200,6 +279,7 @@ export function CompanyDetail({ id }) {
           {tab === 'company' && (
             <>
               <p className="compulsory">* = Compulsory Field</p>
+              <NextAction company={company} />
               <Panel title="Company Info" toolbar={<span className={`status-dot status-${slug(company.status || 'Active')}`} />}>
                 <div className="company-logo">{company.name}</div>
                 <dl className="info-grid">
@@ -233,6 +313,7 @@ export function CompanyDetail({ id }) {
                   { key: 'country', label: 'Country', render: (p) => p.country || '-' },
                   { key: 'type', label: 'Type', render: (p) => p.projectType || '-' },
                   { key: 'date', label: 'Date', className: 'nowrap', sort: (p) => p.received || '', render: (p) => p.received || '-' },
+                  { key: 'value', label: 'Value', className: 'num', sort: (p) => p.value || 0, render: (p) => (p.value > 0 ? money(p.value) : '-') },
                   { key: 'status', label: 'Status', render: (p) => <StatusBadge status={p.status} /> },
                 ]}
                 rows={projects}
@@ -241,9 +322,65 @@ export function CompanyDetail({ id }) {
               />
             </Panel>
           )}
+
+          {tab === 'activity' && <CompanyActivity company={company} contacts={contacts} activities={activities} />}
         </div>
       </section>
     </>
+  )
+}
+
+// Totals across the company's projects, plus when we last spoke to them.
+function AccountTotals({ company }) {
+  const { data } = useStoreContext()
+  const s = companyStats(data, company.id)
+  const last = lastContact(data, company.id)
+  const quiet = daysQuiet(data, company.id)
+  const plural = (n) => `${n} project${n === 1 ? '' : 's'}`
+  const items = [
+    ['Projects', s.projects, s.open ? `${s.open} open` : 'none open'],
+    ['Total quoted', money(s.quoted), s.pipeline ? `${money(s.pipeline)} still open` : ''],
+    ['Won', money(s.wonValue), plural(s.won)],
+    ['Lost', money(s.lostValue), plural(s.lost)],
+    ['Win rate', s.winRate === null ? '-' : `${s.winRate}%`, s.won + s.lost ? `of ${s.won + s.lost} decided` : 'nothing decided yet'],
+    ['Last contact', last ? shortDate(last) : 'Never', last ? relDays(last) : 'log a call or meeting'],
+  ]
+  const isQuiet = quiet === null || quiet >= QUIET_DAYS
+  return (
+    <div className="account-totals">
+      {items.map(([label, value, note]) => (
+        <div key={label} className={label === 'Last contact' && isQuiet ? 'account-total quiet' : 'account-total'}>
+          <span className="account-total-label">{label}</span>
+          <span className="account-total-value">{value}</span>
+          {note && <span className="account-total-note">{note}</span>}
+        </div>
+      ))}
+    </div>
+  )
+}
+
+// Calls, meetings, emails and notes with the company, plus everything logged on its projects.
+function CompanyActivity({ company, contacts, activities }) {
+  const { save, remove } = useStoreContext()
+  const [formKey, setFormKey] = useState(0)
+  return (
+    <Panel title="Activity" icon="clock">
+      <RecordForm
+        inline
+        key={formKey}
+        fields={companyActivityFields(contacts)}
+        submitLabel="Log it"
+        onSubmit={(values) => {
+          save('activities', { ...values, companyId: company.id })
+          setFormKey((k) => k + 1)
+        }}
+      />
+      {activities.length === 0 ? (
+        <Empty>Nothing logged yet. Log calls, meetings and emails here so the whole team can see them.</Empty>
+      ) : (
+        <Timeline items={activities} showProject onDelete={(entryId) => remove('activities', entryId)} />
+      )}
+    </Panel>
   )
 }
 
@@ -251,6 +388,13 @@ function CompanyContacts({ company, contacts }) {
   const { data, save, remove } = useStoreContext()
   const [openId, setOpenId] = useState(null)
   const open = contacts.find((c) => c.id === openId)
+  // Only one main contact per company: picking a new one clears the old.
+  const saveContact = (values) => {
+    const savedId = save('contacts', values)
+    if (values.main === 'Yes') {
+      contacts.filter((c) => c.main === 'Yes' && c.id !== savedId).forEach((c) => save('contacts', { id: c.id, main: '' }))
+    }
+  }
   return (
     <Panel
       title="Contact"
@@ -260,16 +404,27 @@ function CompanyContacts({ company, contacts }) {
           small
           label="Add New"
           fields={contactFields(data)}
-          initial={{ companyId: company.id }}
-          onCreate={(values) => save('contacts', values)}
+          initial={{ companyId: company.id, main: contacts.length === 0 ? 'Yes' : '' }}
+          onCreate={saveContact}
         />
       }
     >
       <DataTable
         columns={[
           { key: 'no', label: 'No', className: 'num', render: (c) => contacts.indexOf(c) + 1 },
-          { key: 'name', label: 'Name', sort: (c) => c.name, render: (c) => <span className="strong">{c.name}</span> },
+          {
+            key: 'name',
+            label: 'Name',
+            sort: (c) => c.name,
+            render: (c) => (
+              <>
+                <span className="strong">{c.name}</span>
+                {c.main === 'Yes' && <span className="badge badge-main">Main</span>}
+              </>
+            ),
+          },
           { key: 'title', label: 'Title', render: (c) => c.title || '-' },
+          { key: 'role', label: 'Role', sort: (c) => c.role || '', render: (c) => c.role || '-' },
           { key: 'phone', label: 'Contact No.', className: 'nowrap', render: (c) => c.phone || '-' },
           {
             key: 'email',
@@ -283,7 +438,6 @@ function CompanyContacts({ company, contacts }) {
                 '-'
               ),
           },
-          { key: 'created', label: 'Created Date', className: 'nowrap', sort: dateOf, render: dateOf },
           { key: 'status', label: 'Status', render: (c) => <AccountStatus status={c.status} /> },
           {
             key: 'actions',
@@ -295,7 +449,7 @@ function CompanyContacts({ company, contacts }) {
                   title="Contact"
                   fields={contactFields(data)}
                   record={c}
-                  onSave={(values) => save('contacts', { id: c.id, ...values })}
+                  onSave={(values) => saveContact({ id: c.id, ...values })}
                   onDelete={() => remove('contacts', c.id)}
                 />
               </span>
@@ -319,6 +473,8 @@ function CompanyContacts({ company, contacts }) {
               ['Company', company.name],
               ['Name', open.name],
               ['Title', open.title],
+              ['Role', open.role],
+              ['Main contact', open.main === 'Yes' ? 'Yes' : 'No'],
               ['Contact No.', open.phone],
               ['Email', open.email],
               ['Remarks', open.remarks],

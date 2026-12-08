@@ -6,6 +6,8 @@ export function Modal({ title, onClose, children, variant }) {
   const ref = useRef(null)
   useEffect(() => {
     ref.current.showModal()
+    // showModal() focuses the close button; put the cursor in the first field instead.
+    ref.current.querySelector('.modal-body :is(input, select, textarea):not([type=hidden]):not([disabled])')?.focus()
   }, [])
   return (
     <dialog ref={ref} className={variant ? `modal modal-${variant}` : "modal"} onClose={onClose}>
@@ -21,7 +23,7 @@ export function Modal({ title, onClose, children, variant }) {
 }
 
 // Renders a form from a list of field definitions:
-// { name, label, type: text|email|tel|url|number|date|textarea|select, options, required, placeholder, wide }
+// { name, label, type: text|email|tel|url|number|date|textarea|select, options, suggestions, required, placeholder, wide }
 export function RecordForm({ fields, initial = {}, submitLabel = 'Save', onSubmit, onCancel, inline }) {
   const [values, setValues] = useState(() =>
     Object.fromEntries(fields.map((f) => [f.name, initial[f.name] ?? f.default ?? ''])),
@@ -82,6 +84,20 @@ function Input({ field, value, onChange }) {
           </option>
         ))}
       </select>
+    )
+  }
+  if (field.suggestions) {
+    // Free text with a list to pick from, so values outside the list still work.
+    const listId = `list-${field.name}`
+    return (
+      <>
+        <input type="text" list={listId} autoComplete="off" {...common} />
+        <datalist id={listId}>
+          {field.suggestions.map((s) => (
+            <option key={s} value={s} />
+          ))}
+        </datalist>
+      </>
     )
   }
   return <input type={field.type || 'text'} min={field.type === 'number' ? 0 : undefined} {...common} />

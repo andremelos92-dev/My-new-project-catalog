@@ -7,8 +7,9 @@ preliminary quotation, anything else), what has been done so far, and what needs
 It is laid out like an admin panel: a sidebar menu (collapse it with the ☰ button), a search box in the
 top bar that finds projects and contacts from any page, and sortable, paginated tables.
 
-- **Dashboard**: totals, the pipeline by status, recent activity, and every project that needs attention
-- **Company** (Account): every company (owner, contractor, consultant and so on) with its details and contacts. A project's Contact table lists one row per company and its contact; the first row is the client
+- **Dashboard**: totals, the pipeline by status, recent activity, every project that needs attention, account follow-ups due this week (and accounts with open projects but no contact for 30 days), and a reminder to export a backup every 7 days
+- **Company** (Account): every company (owner, contractor, consultant and so on) with its details and contacts. A project's Contact table lists one row per company and its contact; the first row is the client. Each company also has an account owner, its totals (quoted, won, lost, win rate, last contact), a next follow-up, and an Activity tab for calls, meetings, emails and notes. Contacts have a role and one main contact per company
+- **Team** (top bar): add the people who use the tracker and pick who is using this browser. Their name goes on what they log, and **My accounts** filters the company list to the companies they own
 - **Projects**: all RFQs, filtered by status tab. Each project has three tabs: **Project** (summary, documents, history),
   **Selection** (the cooling towers selected for it) and **Quotation** (quotes built from those selections)
 - **Quick Selection**: every tower selection across all projects, plus the performance tables the search uses

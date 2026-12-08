@@ -8,7 +8,8 @@ import { Icon } from './components/icons.jsx'
 import { ProjectDetail, ProjectList } from './components/Projects.jsx'
 import { Reports } from './components/Reports.jsx'
 import { QuickSelection } from './components/Selections.jsx'
-import { isOpen, matches, projectTitle, urgency } from './format.js'
+import { TeamMenu } from './components/Team.jsx'
+import { daysUntil, isOpen, matches, projectTitle, urgency } from './format.js'
 import { StoreContext, exportData, navigate, readImport, useRoute, useStore, useStoreContext } from './store.js'
 
 const NAV = [
@@ -44,7 +45,11 @@ function App() {
   }, [collapsed])
 
   const counts = {
-    home: data.projects.filter((p) => urgency(p, data) <= 2).length,
+    home:
+      data.projects.filter((p) => urgency(p, data) <= 2).length +
+      data.companies.filter(
+        (c) => c.nextDate && daysUntil(c.nextDate) <= 0 && (!store.currentUser || !c.ownerId || c.ownerId === store.currentUser.id),
+      ).length,
     projects: data.projects.filter(isOpen).length,
     documents: data.docs.filter((d) => d.status !== 'Sent' && data.projects.some((p) => p.id === d.projectId && isOpen(p))).length,
     contacts: data.contacts.length,
@@ -129,12 +134,7 @@ function App() {
                 <Icon name="calendar" size={14} />
                 {new Date().toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}
               </span>
-              <span className="header-user">
-                <span className="avatar avatar-sm">
-                  <Icon name="user" size={14} />
-                </span>
-                <span className="header-user-name">My workspace</span>
-              </span>
+              <TeamMenu />
             </div>
           </header>
 

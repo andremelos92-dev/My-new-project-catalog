@@ -1,5 +1,6 @@
-import { alerts, byNewest, isOpen, lastActivity, money, nameOf, projectTitle, relDays, slug, urgency } from '../format.js'
-import { STATUSES, sampleData, useStoreContext } from '../store.js'
+import { useState } from 'react'
+import { QUIET_DAYS, alerts, byNewest, companyProjects, daysQuiet, daysUntil, dueLevel, isOpen, lastActivity, money, nameOf, projectTitle, relDays, slug, urgency } from '../format.js'
+import { STATUSES, exportData, lastBackup, sampleData, useStoreContext } from '../store.js'
 import { Icon } from './icons.jsx'
 import { NewProjectButton } from './Projects.jsx'
 import { AlertList, ProjectTable, StatusBadge, Timeline } from './sections.jsx'
@@ -47,6 +48,8 @@ export function Home() {
         <NewProjectButton />
       </PageHeader>
 
+      <BackupReminder />
+
       <div className="tiles">
         <Tile color="danger" icon="alert" label="Needs attention" value={urgent.length} note={`of ${open.length} open projects`} href="#/projects" />
         <Tile color="primary" icon="edit" label="Preparing" value={preparing.length} note={`${money(sum(preparing))} to quote`} href="#/projects" />
@@ -68,6 +71,7 @@ export function Home() {
         </Panel>
 
         <div className="stack">
+          <AccountFollowUps />
           <Panel title="Pipeline by status" icon="dashboard">
             <Pipeline projects={data.projects} />
           </Panel>
@@ -150,5 +154,86 @@ function Pipeline({ projects }) {
         )
       })}
     </ul>
+  )
+}
+
+// How often to nudge for a backup while data only lives in this browser.
+const BACKUP_EVERY_DAYS = 7
+
+function BackupReminder() {
+  const { data } = useStoreContext()
+  const [, setExported] = useState(0)
+  const last = lastBackup()
+  const age = last ? -daysUntil(last) : null
+  if (age !== null && age < BACKUP_EVERY_DAYS) return null
+  return (
+    <div className="backup-reminder">
+      <Icon name="download" size={16} />
+      <span>
+        {age === null ? 'You have not exported a backup from this browser yet.' : `Your last backup was ${relDays(last)}.`} Your data only lives in
+        this browser, so export a backup regularly.
+      </span>
+      <button className="btn btn-primary btn-xs" onClick={() => {
+          exportData(data)
+          setExported((n) => n + 1)
+        }}>
+        Export backup now
+      </button>
+    </div>
+  )
+}
+
+// Company follow-ups that are due, then active accounts with open projects that have gone quiet.
+// With a current user picked, only their accounts (and accounts with no owner) are shown.
+function AccountFollowUps() {
+  const { data, currentUser } = useStoreContext()
+  const relevant = data.companies.filter((c) => (c.status || 'Active') === 'Active' && (!currentUser || !c.ownerId || c.ownerId === currentUser.id))
+  const due = relevant
+    .filter((c) => c.nextDate && daysUntil(c.nextDate) <= 7)
+    .sort((a, b) => a.nextDate.localeCompare(b.nextDate))
+  const quiet = relevant.filter((c) => {
+    if (due.includes(c) || !companyProjects(data, c.id).some(isOpen)) return false
+    const days = daysQuiet(data, c.id)
+    return days === null || days >= QUIET_DAYS
+  })
+  const title = currentUser ? 'My account follow-ups' : 'Account follow-ups'
+  return (
+    <Panel title={`${title} (${due.length + quiet.length})`} icon="users" flush>
+      {due.length + quiet.length === 0 ? (
+        <Empty>No account follow-ups due this week.</Empty>
+      ) : (
+        <ul className="attention-list">
+          {due.map((c) => (
+            <li key={c.id} className={`attention-item ${dueLevel(c.nextDate)}`}>
+              <a href={`#/companies/${c.id}`}>
+                <div className="attention-head">
+                  <strong>{c.name}</strong>
+                  <span className="muted small">{nameOf(data.team, c.ownerId)}</span>
+                </div>
+                <span className={`alert-text ${dueLevel(c.nextDate)}`}>
+                  {c.nextAction || 'Follow up'} ({relDays(c.nextDate)})
+                </span>
+              </a>
+            </li>
+          ))}
+          {quiet.map((c) => {
+            const days = daysQuiet(data, c.id)
+            return (
+              <li key={c.id} className="attention-item soon">
+                <a href={`#/companies/${c.id}`}>
+                  <div className="attention-head">
+                    <strong>{c.name}</strong>
+                    <span className="muted small">{nameOf(data.team, c.ownerId)}</span>
+                  </div>
+                  <span className="alert-text soon">
+                    {days === null ? 'No contact logged yet' : `No contact for ${days} days`}, has open projects
+                  </span>
+                </a>
+              </li>
+            )
+          })}
+        </ul>
+      )}
+    </Panel>
   )
 }

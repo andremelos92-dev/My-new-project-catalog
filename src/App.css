@@ -314,10 +314,18 @@
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  padding-left: 18px;
+  padding: 0 0 0 18px;
+  border: 0;
   border-left: 1px solid var(--border);
+  background: none;
+  font: inherit;
   color: var(--text-h);
   white-space: nowrap;
+  cursor: pointer;
+}
+
+.header-user:hover .header-user-name {
+  color: var(--primary);
 }
 
 .page-content {
@@ -2045,4 +2053,108 @@ select.input-addon {
   align-items: center;
   justify-content: space-between;
   margin-bottom: 6px;
+}
+
+/* ---------- Account manager ---------- */
+
+.account-totals {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.account-total {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 12px 14px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-top: 3px solid var(--primary);
+  border-radius: var(--radius);
+}
+
+.account-total.quiet {
+  border-top-color: var(--warning);
+}
+
+.account-total-label {
+  font-size: 12px;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.account-total-value {
+  font-size: 20px;
+  font-weight: 600;
+  color: var(--text-h);
+}
+
+.account-total-note {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.badge-main {
+  margin-left: 6px;
+  background: var(--primary-bg);
+  color: var(--primary-dark);
+}
+
+.backup-reminder {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 16px;
+  padding: 10px 14px;
+  background: #fff8ec;
+  border: 1px solid #f6d9a8;
+  border-radius: var(--radius);
+  color: #8a5a10;
+}
+
+.backup-reminder span {
+  flex: 1;
+}
+
+.team-list ul {
+  list-style: none;
+  margin: 12px 0;
+  padding: 0;
+}
+
+.team-list li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.team-list li.me .team-name {
+  font-weight: 600;
+}
+
+.team-name {
+  flex: 1;
+}
+
+.team-add {
+  display: flex;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+@media (max-width: 1200px) {
+  .account-totals {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 576px) {
+  .account-totals {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }

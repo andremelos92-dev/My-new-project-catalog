@@ -2,6 +2,8 @@ import { createContext, useContext, useEffect, useReducer, useState } from 'reac
 import { defaultComponents, defaultServices } from './towers.js'
 
 const STORAGE_KEY = 'rfq-tracker-v1'
+const USER_KEY = 'rfq-user'
+const BACKUP_KEY = 'rfq-last-backup'
 
 export const STATUSES = ['New RFQ', 'Preparing', 'Submitted', 'Negotiating', 'On hold', 'Won', 'Lost']
 export const CLOSED = ['Won', 'Lost']
@@ -15,8 +17,9 @@ export const ACCOUNT_STATUSES = ['Active', 'Suspend']
 export const DOC_STATUSES = ['To do', 'In progress', 'Ready', 'Sent', 'Needs update']
 export const DEFAULT_DOCS = ['RFQ form', 'Technical proposal', 'Commercial proposal']
 export const ACTIVITY_TYPES = ['Note', 'Sent', 'Email', 'Call', 'Meeting']
+export const CONTACT_ROLES = ['Decision maker', 'Project manager', 'Engineer', 'Estimator', 'Purchasing', 'Other']
 
-const EMPTY = { companies: [], contacts: [], projects: [], docs: [], activities: [], selections: [], quotations: [] }
+const EMPTY = { team: [], companies: [], contacts: [], projects: [], docs: [], activities: [], selections: [], quotations: [] }
 
 export function newId() {
   return crypto.randomUUID()
@@ -94,10 +97,14 @@ function removeRecord(state, collection, id) {
   }
   if (collection === 'companies') {
     next.contacts = next.contacts.map((c) => (c.companyId === id ? { ...c, companyId: '' } : c))
+    next.activities = next.activities.filter((a) => a.companyId !== id || a.projectId)
     next.projects = next.projects.map((p) => {
       const members = (p.members || []).filter((m) => m.companyId !== id)
       return members.length === (p.members || []).length ? p : { ...p, members, ...(members.length === 0 && { client: '', contactId: '', companyId: '' }) }
     })
+  }
+  if (collection === 'team') {
+    next.companies = next.companies.map((c) => (c.ownerId === id ? { ...c, ownerId: '' } : c))
   }
   if (collection === 'projects') {
     next.docs = next.docs.filter((d) => d.projectId !== id)
@@ -149,6 +156,9 @@ function reducer(state, action) {
 
 export function useStore() {
   const [data, dispatch] = useReducer(reducer, undefined, load)
+  // Who is using this browser. Stamped on new activity entries; "My accounts" filters by it.
+  const [userId, setUserIdState] = useState(() => localStorage.getItem(USER_KEY) || '')
+  const currentUser = data.team.find((u) => u.id === userId) || null
 
   useEffect(() => {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(data))
@@ -158,14 +168,20 @@ export function useStore() {
     data,
     // Returns the record's id, so a new record can be linked or opened right away.
     save: (collection, record) => {
-      const full = { id: newId(), ...record }
+      const isNewActivity = collection === 'activities' && !record.id
+      const full = { id: newId(), ...(isNewActivity && currentUser && { userId: currentUser.id }), ...record }
       dispatch({ type: 'save', collection, record: full })
       return full.id
     },
     remove: (collection, id) => dispatch({ type: 'remove', collection, id }),
     replace: (newData) => dispatch({ type: 'replace', data: newData }),
     log: (projectId, type, text) => {
-      dispatch({ type: 'save', collection: 'activities', record: { id: newId(), projectId, type, text, date: today() } })
+      dispatch({ type: 'save', collection: 'activities', record: { id: newId(), projectId, type, text, date: today(), userId: currentUser?.id || '' } })
+    },
+    currentUser,
+    setCurrentUser: (id) => {
+      localStorage.setItem(USER_KEY, id || '')
+      setUserIdState(id || '')
     },
   }
 }
@@ -177,6 +193,12 @@ export function exportData(data) {
   a.download = `rfq-tracker-backup-${today()}.json`
   a.click()
   URL.revokeObjectURL(a.href)
+  localStorage.setItem(BACKUP_KEY, today())
+}
+
+// Date of the last Export backup from this browser ('' if never).
+export function lastBackup() {
+  return localStorage.getItem(BACKUP_KEY) || ''
 }
 
 export async function readImport(file) {
@@ -205,13 +227,13 @@ export function sampleData() {
   const act = (projectId, type, date, text) => ({ id: newId(), projectId, type, date, text, createdAt: now })
   return {
     companies: [
-      { id: scentre, name: 'Scentre Group', accountType: 'Owner', status: 'Active', address: '85 Castlereagh St', city: 'Sydney', state: 'NSW', postcode: '2000', country: 'Australia', phone: '02 9358 7000', website: 'www.scentregroup.com', createdAt: now },
+      { id: scentre, name: 'Scentre Group', accountType: 'Owner', status: 'Active', nextAction: 'Book a catch-up about their 2027 projects', nextDate: inDays(5), address: '85 Castlereagh St', city: 'Sydney', state: 'NSW', postcode: '2000', country: 'Australia', phone: '02 9358 7000', website: 'www.scentregroup.com', createdAt: now },
       { id: built, name: 'Built Pty Ltd', accountType: 'Main Contractor', status: 'Active', city: 'Sydney', state: 'NSW', country: 'Australia', createdAt: now },
       { id: engineered, name: 'Engineered Environments Pty Ltd', accountType: 'Consultant', status: 'Active', city: 'Sydney', state: 'NSW', country: 'Australia', createdAt: now },
     ],
     contacts: [
-      { id: sarah, companyId: scentre, name: 'Sarah Nguyen', company: 'Scentre Group', title: 'Project Manager', email: 'sarah@example.com', phone: '0400 000 001', createdAt: now },
-      { id: tom, companyId: built, name: 'Tom Reid', company: 'Built Pty Ltd', title: 'Estimator', email: 'tom@example.com', phone: '0400 000 002', createdAt: now },
+      { id: sarah, companyId: scentre, name: 'Sarah Nguyen', company: 'Scentre Group', title: 'Project Manager', role: 'Decision maker', main: 'Yes', email: 'sarah@example.com', phone: '0400 000 001', createdAt: now },
+      { id: tom, companyId: built, name: 'Tom Reid', company: 'Built Pty Ltd', title: 'Estimator', role: 'Estimator', main: 'Yes', email: 'tom@example.com', phone: '0400 000 002', createdAt: now },
     ],
     projects: [
       { id: bondi, ref: 'TTA0160', name: 'Westfield Bondi Stage 2', client: 'Scentre Group', contactId: sarah, members: [{ companyId: scentre, contactId: sarah }, { companyId: engineered, contactId: '' }], status: 'Preparing', received: inDays(-6), due: inDays(3), value: 185000, nextAction: 'Finish technical proposal', nextDate: inDays(0), notes: '', country: 'Australia', projectType: 'New Construction', sector: 'Commercial Building', consultant: 'Engineered Environments', quarter: 'Q2', quarterYear: 2027, createdAt: now },
@@ -265,6 +287,7 @@ export function sampleData() {
       act(hospital, 'Sent', inDays(-18), 'Sent Preliminary quotation (Rev 0).'),
       act(school, 'Sent', inDays(-44), 'Sent Technical proposal and Commercial proposal (Rev 0).'),
       act(school, 'Call', inDays(-5), 'Tom called: wants the night works allowance removed and a revised price.'),
+      { id: newId(), companyId: scentre, contactId: sarah, type: 'Meeting', date: inDays(-10), text: 'Coffee with Sarah: two more centre upgrades planned for next year.', createdAt: now },
     ],
   }
 }

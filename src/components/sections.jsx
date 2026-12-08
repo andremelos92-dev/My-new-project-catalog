@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { activityFields, docFields, nextActionFields } from '../forms.js'
 import { alerts, byNewest, daysUntil, docProgress, money, nameOf, projectTitle, relDays, shortDate, slug, urgency } from '../format.js'
-import { DOC_STATUSES, STATUSES, navigate, useMarkSent, useStoreContext } from '../store.js'
+import { DOC_STATUSES, STATUSES, navigate, today, useMarkSent, useStoreContext } from '../store.js'
 import { Icon } from './icons.jsx'
 import { CreateButton, DataTable, Empty, Modal, Panel, RecordActions, RecordForm } from './ui.jsx'
 
@@ -148,17 +148,20 @@ export function DocList({ projectId }) {
   )
 }
 
-// The one thing to do next on a project, with a date so it shows up on the dashboard.
-export function NextAction({ project }) {
-  const { save, log } = useStoreContext()
+// The one thing to do next on a project or a company, with a date so it shows up on the dashboard.
+export function NextAction({ project, company }) {
+  const { save } = useStoreContext()
+  const record = project || company
+  const collection = project ? 'projects' : 'companies'
   const [editing, setEditing] = useState(false)
-  const has = project.nextAction || project.nextDate
-  const n = project.nextDate ? daysUntil(project.nextDate) : null
+  const has = record.nextAction || record.nextDate
+  const n = record.nextDate ? daysUntil(record.nextDate) : null
   const level = n === null ? '' : n < 0 ? 'overdue' : n === 0 ? 'today' : ''
 
   function done() {
-    log(project.id, 'Note', `Done: ${project.nextAction || 'next action'}.`)
-    save('projects', { id: project.id, nextAction: '', nextDate: '' })
+    const link = project ? { projectId: project.id } : { companyId: company.id }
+    save('activities', { ...link, type: 'Note', date: today(), text: `Done: ${record.nextAction || 'next action'}.` })
+    save(collection, { id: record.id, nextAction: '', nextDate: '' })
   }
 
   return (
@@ -181,24 +184,24 @@ export function NextAction({ project }) {
     >
       {has ? (
         <p className="next-text">
-          {project.nextAction || 'Next action'}
-          {project.nextDate && (
+          {record.nextAction || 'Next action'}
+          {record.nextDate && (
             <span className="next-date">
-              <Icon name="calendar" size={13} /> {shortDate(project.nextDate)} ({relDays(project.nextDate)})
+              <Icon name="calendar" size={13} /> {shortDate(record.nextDate)} ({relDays(record.nextDate)})
             </span>
           )}
         </p>
       ) : (
-        <Empty>Nothing planned. Set a follow-up so this project doesn't go quiet.</Empty>
+        <Empty>Nothing planned. Set a follow-up so this {project ? 'project' : 'account'} doesn't go quiet.</Empty>
       )}
       {editing && (
         <Modal title="Next action" onClose={() => setEditing(false)}>
           <RecordForm
             fields={nextActionFields()}
-            initial={has ? project : {}}
+            initial={has ? record : {}}
             onCancel={() => setEditing(false)}
             onSubmit={(values) => {
-              save('projects', { id: project.id, ...values })
+              save(collection, { id: record.id, ...values })
               setEditing(false)
             }}
           />
@@ -230,19 +233,25 @@ export function ActivityLog({ projectId }) {
   )
 }
 
-// Activity entries as a vertical timeline. With `showProject`, each entry links to its project.
+// Activity entries as a vertical timeline. With `showProject`, each entry links to its project
+// (or to its company, for entries logged against a company).
 export function Timeline({ items, onDelete, showProject }) {
   const { data } = useStoreContext()
   return (
     <ol className="timeline">
       {items.map((a) => {
         const project = showProject && data.projects.find((p) => p.id === a.projectId)
+        const company = showProject && !a.projectId && data.companies.find((c) => c.id === a.companyId)
+        const who = nameOf(data.team, a.userId)
+        const contact = nameOf(data.contacts, a.contactId)
         return (
           <li key={a.id} className={`activity-${a.type.toLowerCase()}`}>
             <div className="timeline-meta">
               <span className={`badge activity-${a.type.toLowerCase()}`}>{a.type}</span>
               <span className="muted">{shortDate(a.date)}</span>
               {project && <a href={`#/projects/${project.id}`}>{projectTitle(project)}</a>}
+              {company && <a href={`#/companies/${company.id}`}>{company.name}</a>}
+              {(who || contact) && <span className="muted small">{[who, contact && `with ${contact}`].filter(Boolean).join(' ')}</span>}
               {onDelete && (
                 <button className="link danger" onClick={() => window.confirm('Delete this entry?') && onDelete(a.id)}>
                   Delete

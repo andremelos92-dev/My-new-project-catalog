@@ -207,7 +207,7 @@ function ProjectContacts({ project }) {
         <CreateButton
           small
           label="New company"
-          fields={companyFields()}
+          fields={companyFields(data)}
           onCreate={(values) => setRows([...rows, { companyId: save('companies', values), contactId: '' }])}
         />
       }
